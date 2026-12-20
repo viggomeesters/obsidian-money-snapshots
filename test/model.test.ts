@@ -368,3 +368,27 @@ test("net worth per month counts the last known balance of every position", asyn
 	const most = snap("most", "2024-09-30", [line("x", 7500, { type: "asset" }), line("y", 2500, { type: "asset" })], { kind: "balance" });
 	assert.equal(netWorthEstimate([most], [series("x", "asset", [["2024-07-31", 7500]])])[0].date, "2024-07-31");
 });
+
+test("a snapshot is known by its category, with the finance property as fallback", async () => {
+	const { toSeries, financeOf, categoryOfKind, kindInText } = await import("../src/model.ts");
+	const balance = "# Home\n\n| Label | Type | Group | Owner | Amount | Note | Key |\n| --- | --- | --- | --- | ---: | --- | --- |\n| House | asset | Home | | 100 | | house |\n";
+	// By category alone.
+	assert.equal(toSnapshot("a.md", { category: "finance-budget", period: "2026-12" }, BUDGET)?.kind, "budget");
+	assert.equal(toSnapshot("a.md", { category: "finance-balance", date: "2026-12-01" }, balance)?.kind, "balance");
+	// The category wins over a finance property that disagrees.
+	assert.equal(toSnapshot("a.md", { category: "finance-balance", finance: "budget", date: "2026-12-01" }, balance)?.kind, "balance");
+	// A note without one of our categories still counts through finance.
+	assert.equal(toSnapshot("a.md", { category: "source", finance: "budget", period: "2026-12" }, BUDGET)?.kind, "budget");
+	assert.equal(toSnapshot("a.md", { finance: "budget", period: "2026-12" }, BUDGET)?.kind, "budget");
+	// Neither: not a snapshot, wherever it lives.
+	assert.equal(toSnapshot("dossiers/maandlasten/a.md", { type: "event", category: "maandafsluiting" }, BUDGET), null);
+	// A series is known by its category too; a snapshot category is no series.
+	const series = "# Mortgage\n\n| Date | Amount |\n| --- | ---: |\n| 2026-01-01 | 100 |\n";
+	assert.equal(toSeries("m.md", { category: "finance-series", key: "mortgage" }, series)?.points.length, 1);
+	assert.equal(toSeries("m.md", { category: "finance-budget", key: "mortgage" }, series), null);
+	assert.equal(financeOf({ category: "maandafsluiting", finance: "bank" }), "bank");
+	assert.equal(categoryOfKind("budget"), "finance-budget");
+	assert.equal(kindInText("---\ncategory: finance-balance\n---\n"), "balance");
+	assert.equal(kindInText("---\ncategory: finance-balance\nfinance: budget\n---\n"), "balance");
+	assert.equal(kindInText("---\ncategory: source\nfinance: budget\n---\n"), "budget");
+});

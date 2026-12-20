@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- A new snapshot is always a Bubble Vault event package with `type: event` (it was `type: note`) and the category `finance-budget` or `finance-balance` (#25).
+- Snapshots are found by their `category` (`finance-budget`, `finance-balance`, `finance-series`); a note without it still counts through its `finance` property.
+
+### Removed
+
+- The setting *Note layout* and plain notes for new snapshots. Existing plain notes are still read; a stored `layout` value is ignored.
+
 ## [0.3.0] - 2026-12-20
 
 ### Added

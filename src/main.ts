@@ -7,7 +7,6 @@ import {
 	eventPath,
 	eventSlug,
 	markProcessed,
-	plainPath,
 	PROFILE_PATH,
 	styleFromProfile,
 	type VaultStyle,
@@ -17,6 +16,8 @@ import {
 	dateKey,
 	formatDelta,
 	formatMoney,
+	categoryOfKind,
+	financeOf,
 	kindInText,
 	newTable,
 	parseKind,
@@ -158,13 +159,14 @@ export default class MoneySnapshots extends Plugin {
 
 	private isSnapshot(file: TFile): boolean {
 		if (file.extension !== "md") return false;
-		const finance: unknown = this.app.metadataCache.getFileCache(file)?.frontmatter?.finance;
+		const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
+		const finance = fm ? financeOf(fm) : undefined;
 		return parseKind(finance) !== null || isSeries(finance) || isBank(finance);
 	}
 
 	private async readSeries(file: TFile, content?: string): Promise<BalanceSeries | null> {
 		const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
-		if (!fm || !isSeries(fm.finance)) return null;
+		if (!fm || !isSeries(financeOf(fm))) return null;
 		return toSeries(file.path, { ...fm }, content ?? (await this.app.vault.cachedRead(file)));
 	}
 
@@ -176,7 +178,7 @@ export default class MoneySnapshots extends Plugin {
 
 	private async read(file: TFile, content?: string): Promise<Snapshot | null> {
 		const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
-		if (!fm || parseKind(fm.finance) === null) return null;
+		if (!fm || parseKind(financeOf(fm)) === null) return null;
 		return toSnapshot(file.path, { ...fm }, content ?? (await this.app.vault.cachedRead(file)));
 	}
 
@@ -385,11 +387,6 @@ export default class MoneySnapshots extends Plugin {
 		);
 	}
 
-	/** True when new snapshots are Bubble Vault event packages. */
-	get useEvents(): boolean {
-		return this.settings.layout === "events" || (this.settings.layout === "auto" && this.style.profile);
-	}
-
 	/** Creates the note of a new snapshot, with the lines of `from` when given, and returns its path. */
 	async createSnapshot(add: NewSnapshot): Promise<string | null> {
 		let created: string | null = null;
@@ -399,18 +396,10 @@ export default class MoneySnapshots extends Plugin {
 				const folder = this.settings.folders[add.kind];
 				const lines = add.from ? copyLines(add.from.lines) : [];
 				const table = newTable(add.kind, lines);
-				let path: string;
-				let body: string;
-				const events = this.useEvents;
-				if (events) {
-					const name = eventSlug(today, this.settings.prefixes[add.kind], add.name);
-					path = normalizePath(eventPath(folder, name));
-					const pkg = path.slice(0, path.lastIndexOf("/"));
-					body = `\n${eventHeader(this.style, add.name, folder, pkg, this.basePath(), this.eventStatus())}\n${table}\n`;
-				} else {
-					path = normalizePath(plainPath(folder, add.at, add.name));
-					body = `\n# ${add.name}\n\n${table}\n`;
-				}
+				const name = eventSlug(today, this.settings.prefixes[add.kind], add.name);
+				const path = normalizePath(eventPath(folder, name));
+				const pkg = path.slice(0, path.lastIndexOf("/"));
+				const body = `\n${eventHeader(this.style, add.name, folder, pkg, this.basePath(), this.eventStatus())}\n${table}\n`;
 				if (this.app.vault.getAbstractFileByPath(path)) throw new Error(`${path} already exists; choose another name.`);
 				await this.ensureFolder(path.slice(0, path.lastIndexOf("/")));
 				const file = await this.app.vault.create(path, body);
@@ -421,10 +410,8 @@ export default class MoneySnapshots extends Plugin {
 						fm.status = add.status;
 						if (add.partial) fm.partial = true;
 						for (const [key, value] of Object.entries(totalProperties(add.kind, lines, this.settings.categories))) fm[key] = value;
-						if (events) {
-							applyEventProperties(fm, this.style, `finance-${add.kind}`, today);
-							markProcessed(fm, folder, today);
-						}
+						applyEventProperties(fm, this.style, categoryOfKind(add.kind), today);
+						markProcessed(fm, folder, today);
 					});
 				} catch (error) {
 					await this.app.fileManager.trashFile(file).catch(() => undefined);

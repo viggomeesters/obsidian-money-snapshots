@@ -2,8 +2,8 @@
 // (https://github.com/viggomeesters/obsidian-bubble-vault): a dated package
 // `<folder>/YYYYMMDD-<name>/YYYYMMDD-<name>.md` with the event properties,
 // title, navigation buttons and owner block that Bubble Vault writes for a new
-// event, so the note looks like every other event in the vault. Without a
-// Bubble Vault profile a snapshot is a plain note.
+// event, so the note looks like every other event in the vault. A snapshot is
+// always such an event package, with or without a Bubble Vault profile.
 import { slug, type Frontmatter } from "./model.ts";
 
 /** What the plugin takes from a Bubble Vault profile. */
@@ -98,13 +98,6 @@ export function eventPath(folder: string, eventName: string): string {
 	return `${clean ? `${clean}/` : ""}${eventName}/${eventName}.md`;
 }
 
-/** The note of a snapshot as a plain note inside `folder`. */
-export function plainPath(folder: string, at: string, name: string): string {
-	const clean = cleanFolder(folder);
-	const file = [at, name.replace(/[\\/:*?"<>|#^[\]]/g, " ").replace(/\s+/g, " ").trim()].filter(Boolean).join(" ");
-	return `${clean ? `${clean}/` : ""}${file || "Snapshot"}.md`;
-}
-
 /** A `file://` URL for a folder inside the vault, encoded as Bubble Vault's `finder_url` does. */
 export function finderUrl(base: string, folder: string): string {
 	// A Windows path (`C:\\Users\\…`) becomes `/C:/Users/…`.
@@ -138,10 +131,11 @@ export function eventHeader(style: VaultStyle, title: string, folder: string, pk
 	return out;
 }
 
-/** The event properties, set only where missing; `cssclasses` gains the missing classes. */
+/** The event properties: `type` and `category` are fixed, the rest is set only where missing; `cssclasses` gains the missing classes. */
 export function applyEventProperties(fm: Frontmatter, style: VaultStyle, category: string, created: string): void {
-	if (fm.type === undefined) fm.type = "note";
-	if (fm.category === undefined) fm.category = category;
+	// A record is an event, and the plugin knows it by its category.
+	fm.type = "event";
+	fm.category = category;
 	if (fm.created === undefined) fm.created = created;
 	if (fm.event_date === undefined) fm.event_date = created;
 	if (fm.source === undefined) fm.source = SOURCE;
