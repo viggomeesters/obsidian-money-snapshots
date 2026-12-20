@@ -1,0 +1,83 @@
+# Bank months
+
+![The bank tab: the checks of a month as pass or fail, inflow, spending and the other totals, and the net change per account](images/bank-dashboard.png)
+
+A bank month is one closed month of bank exports, written as a note by another tool (for example a monthly script that reads your bank's CSV). Money Snapshots only reads these notes: it never makes or changes one. They show on the **Bank** tab, and on the *Monthly budget* dashboard under *Budget and actual*.
+
+## The note
+
+```markdown
+---
+finance: bank
+period: 2026-11
+complete: true
+inflow: 5775
+spent: 5520.17
+net_change: 254.83
+net_worth_change: 1163.03
+paid_into_positions: 788.2
+interest: 4.70
+check_classified: nee
+check_balanced: ja
+check_net_worth: ja
+accounts:
+  - account: "…4821"
+    net: 178.38
+  - account: "…0917"
+    net: 76.45
+---
+
+# Bank November 2026
+
+## Checks
+
+| Check | Result |
+| --- | --- |
+| Classified | nee |
+
+## Lines
+
+| Line | Category | Amount | Note | Key |
+| --- | --- | ---: | --- | --- |
+| Salary Robin | Income | 3200.00 |  | salary-robin |
+| Electricity and gas | Utilities | 126.72 |  | electricity-and-gas |
+| Supermarkets | Living | 910.20 |  |  |
+| Washing machine | Living | 549.00 | replaced the old one |  |
+```
+
+| Property | Meaning |
+| --- | --- |
+| `finance` | `bank`. A note with this property is a bank month, wherever it lives. |
+| `period` | The month, as `YYYY-MM`. |
+| `complete` | `true` when the exports cover the whole month. An incomplete month is marked on the tab and drawn as an open dot. |
+| `inflow`, `spent` | Money in and money out, as plain numbers. |
+| `net_change` | The net change on all accounts together. |
+| `net_worth_change` | The change in net worth this month. |
+| `paid_into_positions` | Paid into savings, investments and loans. |
+| `interest` | Interest received. |
+| `check_classified`, `check_balanced`, `check_net_worth` | `ja` or `nee` (`yes`, `no`, `true` and `false` work too): every line has a category; the lines add up to the change on the accounts; the change in net worth agrees with the snapshots. Shown as pass or fail. |
+| `accounts` | A list of `{account, net}`: the net change per account. |
+
+The lines are read from the one table whose header is exactly `| Line | Category | Amount | Note | Key |`; other tables in the note, such as checks or a cash flow, are left alone.
+
+- **Category** is one of your [budget categories](settings.md), or the category with the role `living` for variable spending.
+- **Amount** is positive in the direction of the category's role, as in a budget snapshot: income received, money spent, money saved.
+- **Key** is the key of the line in your budget snapshots it belongs to, or empty.
+
+## Budget and actual
+
+![Budget and actual for November: per category the budget, the actual amount and the difference, with Utilities opened per key](images/budget-actual.png)
+
+For a bank month the *Monthly budget* dashboard takes the budget snapshot that counts in that month, by the same rule as the chart: a snapshot counts until the next one starts, for at most a year. It then shows per category the budget, the actual amount and the difference. Open a category to see it per key. A line whose key is in the budget is booked on that budget line, in the budget's category. A budget line that saw no money shows 0. Lines without a key count toward the budget line of a living category when it has just one (variable spending has no key); elsewhere they, and keys the budget does not have, get a row of their own.
+
+Choose the month in the list above the table; the bank tab shows the same month.
+
+## The bank tab
+
+- The month: its three checks, inflow, spending and the other totals with the change since the month before, and the net per account.
+- *Inflow and spending*: a line per month.
+- *Months*: every bank month, newest first, with its checks. Incomplete months are marked. Click one to open its note.
+
+![Inflow and spending per month, and the list of months with an incomplete one marked](images/bank-months.png)
+
+The setting **Bank months: folder** says where the bank months are written (empty: the monthly budget folder). Like snapshots, bank months are found by their `finance` property wherever they are.

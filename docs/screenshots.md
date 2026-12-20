@@ -12,6 +12,9 @@ Every picture in the README comes from the running plugin in an empty test vault
 | `images/balance-dashboard.png` | The assets and debts dashboard. |
 | `images/per-position.png` | The balance of one position over time, here the mortgage. |
 | `images/estimate.png` | The estimate of net worth per month. |
+| `images/bank-dashboard.png` | The bank tab for an incomplete month. |
+| `images/bank-months.png` | Inflow and spending per month and the list of months. |
+| `images/budget-actual.png` | Budget and actual for November, with Utilities opened. |
 | `images/hero.png` | The hero at the top of the README, made from `images/hero.html`. |
 | `../assets/social-preview.png` | The same picture, for the repository's social preview. |
 
@@ -37,7 +40,7 @@ While it runs, any program on your computer can drive this Obsidian through that
 node scripts/screenshots.mjs --vault money-snapshots-demo
 ```
 
-The script makes the household in the folder `Demo household` (four budget snapshots and a scenario, four for assets and debts and an incomplete one, and balance notes for the mortgage and the home), sets the window to 1180 × 860 at double density and writes the six pictures to `docs/images/`. It needs Node 22.18 or later and no packages. It works only in the vault you name, refuses a vault with notes of its own, and on a second run uses the household that is there. It sets the plugin's folders, note layout and currency in that test vault. The *This month* block follows today's date, so a run in a later month shows other figures there.
+The script makes the household in the folder `Demo household` (four budget snapshots and a scenario, four for assets and debts and an incomplete one, balance notes for the mortgage and the home, and six bank months from July to December 2026, the last one incomplete), sets the window to 1180 × 860 at double density and writes the nine pictures to `docs/images/`. It needs Node 22.18 or later and no packages. It works only in the vault you name, refuses a vault with notes of its own, and on a second run uses the household that is there. It sets the plugin's folders, note layout and currency in that test vault. The *This month* block follows today's date, so a run in a later month shows other figures there.
 
 ## 3. The hero
 

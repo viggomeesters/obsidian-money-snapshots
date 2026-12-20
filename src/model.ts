@@ -340,6 +340,38 @@ function findTable(lines: string[]): FoundTable | null {
 	return null;
 }
 
+/**
+ * The rows of the first table whose header is exactly `headers` (case and
+ * spacing aside), under the properties and outside code fences; null when the
+ * note has no such table. Other tables are passed by.
+ */
+export function exactTable(content: string, headers: string[]): string[][] | null {
+	const lines = content.split(/\r?\n/);
+	const wanted = headers.map((h) => h.toLowerCase());
+	let fence: string | null = null;
+	for (let i = frontmatterLines(lines); i < lines.length - 1; i++) {
+		const mark = /^\s*(`{3,}|~{3,})/.exec(lines[i]);
+		if (mark) {
+			if (fence === null) fence = mark[1][0];
+			else if (fence === mark[1][0]) fence = null;
+			continue;
+		}
+		if (fence !== null) continue;
+		const head = splitRow(lines[i]);
+		const divider = splitRow(lines[i + 1]);
+		if (!head || !divider || !isDivider(divider)) continue;
+		if (head.length !== wanted.length || head.some((h, index) => h.toLowerCase() !== wanted[index])) continue;
+		const rows: string[][] = [];
+		for (let end = i + 2; end < lines.length; end++) {
+			const cells = splitRow(lines[end]);
+			if (!cells) break;
+			rows.push(cells);
+		}
+		return rows;
+	}
+	return null;
+}
+
 export interface ParsedTable {
 	lines: Line[];
 	problems: string[];
@@ -550,7 +582,7 @@ export function parseKind(value: unknown): Kind | null {
 	return text === "budget" || text === "balance" ? text : null;
 }
 
-function text(value: unknown): string {
+export function text(value: unknown): string {
 	if (typeof value === "string") return value.trim();
 	if (typeof value === "number") return String(value);
 	if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10);
@@ -801,6 +833,20 @@ function monthsBetween(from: string, to: string): number {
 function previousMonth(month: string): string {
 	const [y, m] = month.split("-").map(Number);
 	return m === 1 ? `${String(y - 1).padStart(4, "0")}-12` : `${String(y).padStart(4, "0")}-${String(m - 1).padStart(2, "0")}`;
+}
+
+/**
+ * The budget snapshot that counts for `month` by the rule of the chart: the
+ * latest one that started, until the next one starts, for at most a year when
+ * a later one follows. Null before the first one and in a gap.
+ */
+export function budgetFor(snapshots: Snapshot[], month: string): Snapshot | null {
+	const sorted = timeline(snapshots.filter((s) => s.kind === "budget" && s.at));
+	let index = -1;
+	while (index + 1 < sorted.length && sorted[index + 1].at <= month) index++;
+	if (index === -1) return null;
+	if (index + 1 < sorted.length && monthsBetween(sorted[index].at, month) >= BUDGET_CARRY) return null;
+	return sorted[index];
 }
 
 /** The budget snapshot that counts for `month`, or null before the first one. */

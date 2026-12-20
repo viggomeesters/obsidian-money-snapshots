@@ -36,6 +36,7 @@ import {
 	type Snapshot,
 	type Status,
 } from "./model.ts";
+import { isBank, sortBankMonths, toBankMonth, type BankMonth } from "./bank.ts";
 import { NewSnapshotModal } from "./modals.ts";
 import { FinanceSettingTab } from "./settings.ts";
 import { FINANCE_VIEW, FinanceView } from "./view.ts";
@@ -60,6 +61,8 @@ export default class MoneySnapshots extends Plugin {
 	private index: Map<string, Snapshot> | null = null;
 	/** Every balance series (`finance: series`) in the vault by path. */
 	private seriesIndex = new Map<string, BalanceSeries>();
+	/** Every bank month (`finance: bank`) in the vault by path. */
+	private bankIndex = new Map<string, BankMonth>();
 	private building: Promise<void> | null = null;
 
 	async onload(): Promise<void> {
@@ -144,6 +147,11 @@ export default class MoneySnapshots extends Plugin {
 		return [...this.seriesIndex.values()];
 	}
 
+	/** The bank months, in time order. */
+	bankMonths(): BankMonth[] {
+		return sortBankMonths([...this.bankIndex.values()]);
+	}
+
 	snapshotAt(path: string): Snapshot | null {
 		return this.index?.get(path) ?? null;
 	}
@@ -151,13 +159,19 @@ export default class MoneySnapshots extends Plugin {
 	private isSnapshot(file: TFile): boolean {
 		if (file.extension !== "md") return false;
 		const finance: unknown = this.app.metadataCache.getFileCache(file)?.frontmatter?.finance;
-		return parseKind(finance) !== null || isSeries(finance);
+		return parseKind(finance) !== null || isSeries(finance) || isBank(finance);
 	}
 
 	private async readSeries(file: TFile, content?: string): Promise<BalanceSeries | null> {
 		const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
 		if (!fm || !isSeries(fm.finance)) return null;
 		return toSeries(file.path, { ...fm }, content ?? (await this.app.vault.cachedRead(file)));
+	}
+
+	private async readBank(file: TFile, content?: string): Promise<BankMonth | null> {
+		const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
+		if (!fm || !isBank(fm.finance)) return null;
+		return toBankMonth(file.path, { ...fm }, content ?? (await this.app.vault.cachedRead(file)));
 	}
 
 	private async read(file: TFile, content?: string): Promise<Snapshot | null> {
@@ -173,6 +187,7 @@ export default class MoneySnapshots extends Plugin {
 			await this.loadStyle();
 			const index = new Map<string, Snapshot>();
 			const seriesIndex = new Map<string, BalanceSeries>();
+			const bankIndex = new Map<string, BankMonth>();
 			for (const file of this.app.vault.getMarkdownFiles()) {
 				if (!this.isSnapshot(file)) continue;
 				try {
@@ -180,12 +195,15 @@ export default class MoneySnapshots extends Plugin {
 					if (snapshot) index.set(file.path, snapshot);
 					const series = await this.readSeries(file);
 					if (series) seriesIndex.set(file.path, series);
+					const bank = await this.readBank(file);
+					if (bank) bankIndex.set(file.path, bank);
 				} catch (error) {
 					console.error(`Money Snapshots: could not read ${file.path}`, error);
 				}
 			}
 			this.index = index;
 			this.seriesIndex = seriesIndex;
+			this.bankIndex = bankIndex;
 			this.building = null;
 			this.notify();
 			// A note that changed while the notes were read is read again.
@@ -231,14 +249,16 @@ export default class MoneySnapshots extends Plugin {
 			this.app.metadataCache.on("changed", (file, data) => {
 				if (this.building) this.missed = true;
 				if (!this.index) return;
-				const had = this.index.has(file.path) || this.seriesIndex.has(file.path);
+				const had = this.index.has(file.path) || this.seriesIndex.has(file.path) || this.bankIndex.has(file.path);
 				if (!had && !this.isSnapshot(file)) return;
-				void Promise.all([this.read(file, data), this.readSeries(file, data)]).then(([snapshot, series]) => {
+				void Promise.all([this.read(file, data), this.readSeries(file, data), this.readBank(file, data)]).then(([snapshot, series, bank]) => {
 					if (!this.index) return;
 					if (snapshot) this.index.set(file.path, snapshot);
 					else this.index.delete(file.path);
 					if (series) this.seriesIndex.set(file.path, series);
 					else this.seriesIndex.delete(file.path);
+					if (bank) this.bankIndex.set(file.path, bank);
+					else this.bankIndex.delete(file.path);
 					this.notify();
 				});
 			}),
@@ -246,7 +266,8 @@ export default class MoneySnapshots extends Plugin {
 		this.registerEvent(
 			this.app.vault.on("delete", (file) => {
 				const series = this.seriesIndex.delete(file.path);
-				if (this.index?.delete(file.path) || series) this.notify();
+				const bank = this.bankIndex.delete(file.path);
+				if (this.index?.delete(file.path) || series || bank) this.notify();
 			}),
 		);
 		this.registerEvent(
@@ -255,6 +276,12 @@ export default class MoneySnapshots extends Plugin {
 				if (series) {
 					this.seriesIndex.delete(oldPath);
 					this.seriesIndex.set(file.path, { ...series, path: file.path, points: series.points.map((p) => ({ ...p, path: file.path })) });
+					this.notify();
+				}
+				const bank = this.bankIndex.get(oldPath);
+				if (bank) {
+					this.bankIndex.delete(oldPath);
+					this.bankIndex.set(file.path, { ...bank, path: file.path });
 					this.notify();
 				}
 				const old = this.index?.get(oldPath);

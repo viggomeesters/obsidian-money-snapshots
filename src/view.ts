@@ -31,6 +31,8 @@ import {
 	type Role,
 	type Snapshot,
 } from "./model.ts";
+import { budgetActual, checksPass, type BankMonth, type CategoryRow } from "./bank.ts";
+import { bankFolder } from "./config.ts";
 import type MoneySnapshots from "./main.ts";
 
 export const FINANCE_VIEW = "money-snapshots-cockpit";
@@ -56,7 +58,19 @@ interface State {
 	extra: Partial<Record<Kind, string[]>>;
 	/** The position whose balances over time are drawn, by key. */
 	position: string | null;
+	/** True while the bank tab is open; `kind` keeps the last snapshot tab. */
+	bank: boolean;
+	/** The bank month shown on the bank tab and in budget and actual, by path. */
+	bankMonth: string | null;
 }
+
+/** The label of the bank tab. */
+const BANK_TAB = { label: "Bank", icon: "arrow-left-right" };
+const CHECKS: { field: "classified" | "balanced" | "netWorth"; label: string; hint: string }[] = [
+	{ field: "classified", label: "Classified", hint: "Every line has a category" },
+	{ field: "balanced", label: "Balanced", hint: "The lines add up to the change on the accounts" },
+	{ field: "netWorth", label: "Net worth", hint: "The change in net worth agrees with the snapshots" },
+];
 
 /** Where a snapshot is listed: in the course of time, among the what-ifs or among the incomplete ones. */
 type Shelf = "timeline" | "scenario" | "partial";
@@ -68,7 +82,7 @@ type Sense = "up" | "down" | null;
 
 /** Draws the cockpit into `root` and redraws it when a snapshot changes. */
 export class Cockpit {
-	state: State = { kind: "budget", screen: "dashboard", selected: {}, extra: {}, position: null };
+	state: State = { kind: "budget", screen: "dashboard", selected: {}, extra: {}, position: null, bank: false, bankMonth: null };
 	/** Rows opened in the side-by-side table. */
 	private open = new Set<string>();
 	private unsubscribe: (() => void) | null = null;
@@ -96,7 +110,7 @@ export class Cockpit {
 	}
 
 	private select(snapshot: Snapshot): void {
-		this.set({ kind: snapshot.kind, screen: "snapshots", selected: { ...this.state.selected, [snapshot.kind]: snapshot.path } });
+		this.set({ kind: snapshot.kind, bank: false, screen: "snapshots", selected: { ...this.state.selected, [snapshot.kind]: snapshot.path } });
 	}
 
 	/** True while the old screen is removed: a field that loses focus then is not saved. */
@@ -116,6 +130,7 @@ export class Cockpit {
 		const body = root.createDiv({ cls: "fm-body" });
 		const snapshots = this.plugin.snapshots(this.state.kind);
 		if (!this.plugin.ready) body.createDiv({ cls: "fm-empty", text: "Reading your snapshots…" });
+		else if (this.state.bank) this.bankScreen(body, this.plugin.bankMonths());
 		// Balance notes alone are enough for the assets and debts dashboard: it shows them per position.
 		else if (!snapshots.length && !(this.state.kind === "balance" && this.state.screen === "dashboard" && this.plugin.series().length)) this.empty(body);
 		else if (this.state.screen === "snapshots") this.snapshotScreen(body, snapshots);
@@ -139,13 +154,20 @@ export class Cockpit {
 		const tabs = header.createDiv({ cls: "fm-tabs", attr: { role: "tablist", "aria-label": "Overview" } });
 		for (const kind of ["budget", "balance"] as Kind[]) {
 			const info = KIND_INFO[kind];
-			const active = kind === this.state.kind;
+			const active = !this.state.bank && kind === this.state.kind;
 			const tab = tabs.createEl("button", { cls: ["fm-tab", active ? "is-active" : ""], attr: { role: "tab", "aria-selected": String(active), type: "button" } });
 			setIcon(tab.createSpan({ cls: "fm-tab-icon" }), info.icon);
 			tab.createSpan({ text: info.label });
 			tab.createSpan({ cls: "fm-count", text: String(this.plugin.snapshots(kind).length) });
-			tab.addEventListener("click", () => this.set({ kind }));
+			tab.addEventListener("click", () => this.set({ kind, bank: false }));
 		}
+		const bankTab = tabs.createEl("button", { cls: ["fm-tab", this.state.bank ? "is-active" : ""], attr: { role: "tab", "aria-selected": String(this.state.bank), type: "button" } });
+		setIcon(bankTab.createSpan({ cls: "fm-tab-icon" }), BANK_TAB.icon);
+		bankTab.createSpan({ text: BANK_TAB.label });
+		bankTab.createSpan({ cls: "fm-count", text: String(this.plugin.bankMonths().length) });
+		bankTab.addEventListener("click", () => this.set({ bank: true }));
+		// The bank months are written by another tool: no screens and no new snapshot here.
+		if (this.state.bank) return;
 		const bar = header.createDiv({ cls: "fm-toolbar" });
 		const screens = bar.createDiv({ cls: "fm-screens", attr: { role: "group", "aria-label": "View" } });
 		for (const screen of ["dashboard", "snapshots"] as Screen[]) {
@@ -326,8 +348,247 @@ export class Cockpit {
 				...(series.some((p) => p.snapshot?.status === "projection") ? [{ label: "Projection", colour: "fm-c-other", shape: "light" as const }] : []),
 			]);
 		}
+		this.budgetActual(body, all);
 		this.compare(body, snapshots, all);
 		this.changes(body, snapshots);
+	}
+
+	// --- Bank months ---
+
+	/** The bank month shown: the chosen one, else the latest. */
+	private bankMonth(months: BankMonth[]): BankMonth | null {
+		return months.find((m) => m.path === this.state.bankMonth) ?? months[months.length - 1] ?? null;
+	}
+
+	private monthLabel(month: BankMonth): string {
+		return month.period ? atLabel(month.period, this.plugin.locale) : month.name;
+	}
+
+	/** A pick list of bank months, newest first; the chosen one shows everywhere. */
+	private monthSelect(parent: HTMLElement, months: BankMonth[], chosen: BankMonth): void {
+		const select = parent.createEl("select", { cls: "dropdown", attr: { "aria-label": "Bank month" } });
+		for (const month of [...months].reverse()) {
+			const option = select.createEl("option", { value: month.path, text: `${this.monthLabel(month)}${month.complete ? "" : " · incomplete"}` });
+			if (month.path === chosen.path) option.selected = true;
+		}
+		select.addEventListener("change", () => this.set({ bankMonth: select.value }));
+	}
+
+	private bankScreen(body: HTMLElement, months: BankMonth[]): void {
+		const month = this.bankMonth(months);
+		if (!month) {
+			const el = body.createDiv({ cls: "fm-empty" });
+			el.createDiv({ cls: "fm-empty-title", text: "No bank month yet" });
+			el.createDiv({
+				text: `A bank month is a note with finance: bank and a period, made from your bank exports when a month is closed. It holds the checks, the totals, the net per account and a table of lines. Expected in ${bankFolder(this.plugin.settings) || "the vault root"}.`,
+			});
+			return;
+		}
+		const head = this.section(body, this.monthLabel(month));
+		const title = head.querySelector(".fm-section-head") ?? head;
+		if (!month.complete) title.createSpan({ cls: "fm-badge is-warning", text: "Incomplete" });
+		const tools = title.createDiv({ cls: "fm-actions" });
+		this.monthSelect(tools, months, month);
+		const open = tools.createEl("button", { cls: "fm-chip", attr: { type: "button" } });
+		setIcon(open.createSpan(), "file-text");
+		open.createSpan({ text: "Open note" });
+		open.addEventListener("click", () => void this.plugin.openNote(month.path));
+		if (!month.complete) head.createDiv({ cls: "fm-muted", text: "The exports do not cover the whole month yet." });
+
+		const checks = head.createDiv({ cls: "fm-checks", attr: { role: "list", "aria-label": "Checks" } });
+		for (const check of CHECKS) {
+			const value = month.checks[check.field];
+			const item = checks.createDiv({ cls: ["fm-check", value === true ? "is-good" : value === false ? "is-bad" : ""], attr: { role: "listitem" } });
+			setIcon(item.createSpan({ cls: "fm-check-icon" }), value === true ? "circle-check" : value === false ? "circle-x" : "circle-help");
+			const words = item.createDiv();
+			words.createDiv({ cls: "fm-check-label", text: `${check.label}: ${value === true ? "pass" : value === false ? "fail" : "unknown"}` });
+			words.createDiv({ cls: "fm-muted fm-check-hint", text: check.hint });
+		}
+
+		// Compared with the latest month before it that has a period of its own.
+		const before = [...months].reverse().find((m) => m.period && month.period && m.period < month.period) ?? null;
+		const delta = (now: number | null, was: number | null | undefined) => (now !== null && was !== null && was !== undefined ? now - was : null);
+		const cards = head.createDiv({ cls: "fm-cards" });
+		const versus = before ? `Compared with ${this.monthLabel(before)}` : undefined;
+		const card = (label: string, cents: number | null, was: number | null | undefined, sense: Sense, sub?: string) => {
+			if (cents !== null) this.card(cards, label, cents, delta(cents, was), sense, sub);
+		};
+		card("Inflow", month.inflow, before?.inflow, "up", versus);
+		card("Spent", month.spent, before?.spent, "down");
+		card("Net change", month.netChange, before?.netChange, "up", "Across all accounts");
+		card("Net worth change", month.netWorthChange, before?.netWorthChange, "up");
+		card("Paid into positions", month.paidIntoPositions, before?.paidIntoPositions, "up", "Savings and repayments");
+		card("Interest", month.interest, before?.interest, null);
+
+		if (month.problems.length) {
+			const problems = head.createDiv({ cls: "fm-problems" });
+			for (const problem of month.problems) problems.createDiv({ text: problem });
+		}
+
+		if (month.accounts.length) {
+			const section = this.section(body, "Per account", "The net change on each account this month");
+			const table = section.createDiv({ cls: "fm-table-wrap" }).createEl("table", { cls: "fm-table" });
+			const row = table.createEl("thead").createEl("tr");
+			row.createEl("th", { text: "Account" });
+			row.createEl("th", { cls: "fm-num", text: "Net" });
+			const tbody = table.createEl("tbody");
+			for (const account of month.accounts) {
+				const tr = tbody.createEl("tr");
+				tr.createEl("th", { text: account.account, attr: { scope: "row" } });
+				const td = tr.createEl("td", { cls: "fm-num" });
+				td.createSpan({ cls: account.cents < 0 ? "fm-negative" : "", text: this.plugin.money(account.cents) });
+			}
+			if (month.accounts.length > 1) {
+				const tr = tbody.createEl("tr", { cls: "fm-row-total" });
+				tr.createEl("th", { text: "Total", attr: { scope: "row" } });
+				tr.createEl("td", { cls: "fm-num", text: this.plugin.money(month.accounts.reduce((sum, a) => sum + a.cents, 0)) });
+			}
+		}
+
+		this.bankTrend(body, months);
+		this.monthList(body, months, month);
+	}
+
+	/** Inflow and spending per month; an incomplete month is an open dot. */
+	private bankTrend(body: HTMLElement, months: BankMonth[]): void {
+		// Only months with both totals; one period counts once (the last note of it).
+		const byPeriod = new Map(months.filter((m) => m.period && m.inflow !== null && m.spent !== null).map((m) => [m.period, m]));
+		const dated = [...byPeriod.values()];
+		if (dated.length < 2) return;
+		const section = this.section(body, "Inflow and spending", "Per bank month");
+		const day = (month: string) => Date.parse(`${month}-01T00:00:00Z`) / 86400000;
+		const long = dated.length > 18;
+		const newYear = (index: number) => index === 0 || dated[index - 1].period.slice(0, 4) !== dated[index].period.slice(0, 4);
+		const points: LinePoint[] = dated.map((m, index) => ({
+			x: day(m.period),
+			tick: !long ? shortMonth(m.period, newYear(index), this.plugin.locale) : newYear(index) ? m.period.slice(0, 4) : "",
+			values: [m.inflow ?? 0, m.spent ?? 0],
+			light: !m.complete,
+			gap: index > 0 && day(m.period) - day(dated[index - 1].period) > 31,
+			tip: (el) => {
+				el.createDiv({ cls: "fm-tip-title", text: this.monthLabel(m) });
+				if (!m.complete) el.createDiv({ cls: "fm-muted", text: "Incomplete" });
+				tipRow(el, "Inflow", m.inflow === null ? "–" : this.plugin.money(m.inflow), "fm-c-income");
+				tipRow(el, "Spent", m.spent === null ? "–" : this.plugin.money(m.spent), "fm-c1");
+				if (m.netChange !== null) tipRow(el, "Net change", this.plugin.money(m.netChange));
+			},
+		}));
+		const lines = [
+			{ label: "Inflow", colour: "fm-c-income" },
+			{ label: "Spent", colour: "fm-c1" },
+		];
+		lineChart(section, points, lines, (cents) => this.plugin.money(cents, true), "Inflow and spending per bank month");
+		legend(section, [...lines.map((l) => ({ ...l, shape: "line" as const })), ...(dated.some((m) => !m.complete) ? [{ label: "Open dot: incomplete", colour: "fm-c-other", shape: "light" as const }] : [])]);
+	}
+
+	/** Every bank month, newest first; a click opens its note. */
+	private monthList(body: HTMLElement, months: BankMonth[], shown: BankMonth): void {
+		const section = this.section(body, "Months", "Click a month to open its note");
+		const table = section.createDiv({ cls: "fm-table-wrap" }).createEl("table", { cls: "fm-table" });
+		const head = table.createEl("thead").createEl("tr");
+		for (const [text, num] of [["Month", false], ["Inflow", true], ["Spent", true], ["Net change", true], ["Checks", false]] as [string, boolean][]) head.createEl("th", { cls: num ? "fm-num" : "", text });
+		const tbody = table.createEl("tbody");
+		const money = (cents: number | null) => (cents === null ? "–" : this.plugin.money(cents));
+		for (const month of [...months].reverse()) {
+			const tr = tbody.createEl("tr", { cls: ["fm-row-month", month.path === shown.path ? "is-active" : ""] });
+			const th = tr.createEl("th", { attr: { scope: "row" } });
+			const link = th.createEl("button", { cls: "fm-link", text: this.monthLabel(month), attr: { type: "button", "aria-label": `Open the note of ${this.monthLabel(month)}` } });
+			if (!month.complete) th.createSpan({ cls: "fm-badge is-warning", text: "Incomplete" });
+			tr.createEl("td", { cls: "fm-num", text: money(month.inflow) });
+			tr.createEl("td", { cls: "fm-num", text: money(month.spent) });
+			tr.createEl("td", { cls: "fm-num", text: money(month.netChange) });
+			const pass = checksPass(month.checks);
+			const failed = CHECKS.filter((c) => month.checks[c.field] === false).map((c) => c.label.toLowerCase());
+			const td = tr.createEl("td");
+			const mark = td.createSpan({ cls: ["fm-check-mark", pass ? "is-good" : failed.length ? "is-bad" : ""] });
+			setIcon(mark, pass ? "circle-check" : failed.length ? "circle-x" : "circle-help");
+			td.createSpan({ text: pass ? "All pass" : failed.length ? `Failed: ${failed.join(", ")}` : "Unknown" });
+			const openNote = () => void this.plugin.openNote(month.path);
+			tr.addEventListener("click", openNote);
+			link.addEventListener("click", (event) => {
+				event.stopPropagation();
+				openNote();
+			});
+		}
+	}
+
+	// --- Budget and actual ---
+
+	/** One bank month next to the budget that counts in it, per category; per key when a category is opened. */
+	private budgetActual(body: HTMLElement, all: Snapshot[]): void {
+		const months = this.plugin.bankMonths().filter((m) => m.period);
+		const month = this.bankMonth(months);
+		if (!month) return;
+		const rules = this.plugin.settings.categories;
+		const result = budgetActual(month, all, rules);
+		const section = this.section(body, "Budget and actual", "A bank month next to the budget that counts in it");
+		const bar = section.createDiv({ cls: "fm-extra" });
+		this.monthSelect(bar, months, month);
+		if (!month.complete) bar.createSpan({ cls: "fm-badge is-warning", text: "Incomplete" });
+		const budget = result.budget;
+		const sub = bar.createSpan({ cls: "fm-muted" });
+		if (budget) {
+			sub.appendText("Budget: ");
+			const link = sub.createEl("button", { cls: "fm-link", text: budget.name, attr: { type: "button", "aria-label": `Open snapshot ${budget.name}` } });
+			link.addEventListener("click", () => this.select(budget));
+		} else sub.setText("No budget counts in this month.");
+		if (!result.rows.length) {
+			section.createDiv({ cls: "fm-muted", text: "This month has no lines yet." });
+			return;
+		}
+		const sense = (row: CategoryRow): Sense => (row.role === "income" || row.role === "savings" ? "up" : "down");
+		const table = section.createDiv({ cls: "fm-table-wrap" }).createEl("table", { cls: "fm-table fm-budget-actual" });
+		const head = table.createEl("thead").createEl("tr");
+		head.createEl("th", { text: "" });
+		for (const text of ["Budget", "Actual", "Difference"]) head.createEl("th", { cls: "fm-num", text });
+		const tbody = table.createEl("tbody");
+		const values = (tr: HTMLElement, planned: number, actual: number, delta: number, way: Sense) => {
+			tr.createEl("td", { cls: "fm-num", text: this.plugin.money(planned) });
+			tr.createEl("td", { cls: "fm-num", text: this.plugin.money(actual) });
+			const td = tr.createEl("td", { cls: "fm-num" });
+			if (delta === 0) td.createSpan({ cls: "fm-muted", text: "–" });
+			else this.deltaEl(td, delta, way);
+		};
+		const total = (label: string, rows: CategoryRow[], way: Sense) => {
+			if (!rows.length) return;
+			const tr = tbody.createEl("tr", { cls: "fm-row-total" });
+			tr.createEl("th", { text: label, attr: { scope: "row" } });
+			const planned = rows.reduce((sum, r) => sum + r.budget, 0);
+			const actual = rows.reduce((sum, r) => sum + r.actual, 0);
+			values(tr, planned, actual, actual - planned, way);
+		};
+		total("Income", result.rows.filter((r) => r.role === "income"), "up");
+		total("Money out", result.rows.filter((r) => r.role !== "income"), "down");
+		for (const row of result.rows) {
+			const id = `actual:${row.category.toLowerCase()}`;
+			const open = this.open.has(id);
+			const tr = tbody.createEl("tr", { cls: "fm-row-group" });
+			const th = tr.createEl("th", { attr: { scope: "row" } });
+			const toggle = th.createEl("button", { cls: "fm-toggle", attr: { type: "button", "aria-expanded": String(open) } });
+			setIcon(toggle.createSpan({ cls: "fm-toggle-icon" }), open ? "chevron-down" : "chevron-right");
+			if (row.role === "expense" || row.role === "savings") toggle.createSpan({ cls: ["fm-swatch", this.categoryColour(row.category)] });
+			toggle.createSpan({ text: row.category || "No category" });
+			toggle.createSpan({ cls: "fm-count", text: String(row.keys.length) });
+			const flip = () => {
+				if (open) this.open.delete(id);
+				else this.open.add(id);
+				this.render();
+			};
+			tr.addEventListener("click", flip);
+			toggle.addEventListener("click", (event) => {
+				event.stopPropagation();
+				flip();
+			});
+			values(tr, row.budget, row.actual, row.delta, sense(row));
+			if (!open) continue;
+			for (const key of row.keys) {
+				const line = tbody.createEl("tr", { cls: "fm-row-line" });
+				const name = line.createEl("th", { attr: { scope: "row" } });
+				name.createSpan({ text: key.label });
+				if (key.lines.length > 1 || (key.lines.length === 1 && key.lines[0].label !== key.label)) name.createSpan({ cls: "fm-muted fm-line-sub", text: ` · ${key.lines.length} ${key.lines.length === 1 ? "line" : "lines"}` });
+				values(line, key.budget, key.actual, key.delta, sense(row));
+			}
+		}
 	}
 
 	// --- Balance dashboard ---
@@ -869,6 +1130,8 @@ export class FinanceView extends ItemView {
 		if (kind) this.cockpit.state.kind = kind;
 		if (raw.screen === "dashboard" || raw.screen === "snapshots") this.cockpit.state.screen = raw.screen;
 		if (typeof raw.position === "string") this.cockpit.state.position = raw.position;
+		if (typeof raw.bank === "boolean") this.cockpit.state.bank = raw.bank;
+		if (typeof raw.bankMonth === "string") this.cockpit.state.bankMonth = raw.bankMonth;
 		if (typeof raw.extra === "object" && raw.extra !== null) {
 			const extra = raw.extra as Record<string, unknown>;
 			for (const k of ["budget", "balance"] as Kind[]) {

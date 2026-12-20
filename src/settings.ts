@@ -5,6 +5,8 @@ import { KIND_INFO, type Kind } from "./model.ts";
 import type MoneySnapshots from "./main.ts";
 
 const FOLDER_DESC = "New snapshots go here. Every note with a finance property is shown, wherever it is.";
+const BANK_DESC =
+	"Where your bank months are written: notes with finance: bank, one per month. Empty: the monthly budget folder. Bank months are read wherever they are; this folder is shown when there are none yet.";
 const LAYOUT_DESC =
 	"Plain: one note per snapshot. Event packages: a dated folder per snapshot, in the Bubble Vault format. Automatic: event packages when the vault has a Bubble Vault profile.";
 const PREFIX_DESC = "Event packages only: the word after the date in the name, as in 20261214-budget-december-2026.";
@@ -33,6 +35,7 @@ export class FinanceSettingTab extends PluginSettingTab {
 				heading: "New snapshots",
 				items: [
 					...KINDS.map((k) => ({ name: `${KIND_INFO[k].label}: folder`, desc: FOLDER_DESC, render: (s: Setting) => this.folderRow(s, k) })),
+					{ name: "Bank months: folder", desc: BANK_DESC, render: (s: Setting) => this.bankRow(s) },
 					{ name: "Note layout", desc: LAYOUT_DESC, render: (s: Setting) => this.layoutRow(s) },
 					...KINDS.map((k) => ({ name: `${KIND_INFO[k].label}: event name`, desc: PREFIX_DESC, render: (s: Setting) => this.prefixRow(s, k) })),
 				],
@@ -53,6 +56,7 @@ export class FinanceSettingTab extends PluginSettingTab {
 		el.empty();
 		new Setting(el).setName("New snapshots").setHeading();
 		for (const k of KINDS) this.folderRow(new Setting(el).setName(`${KIND_INFO[k].label}: folder`).setDesc(FOLDER_DESC), k);
+		this.bankRow(new Setting(el).setName("Bank months: folder").setDesc(BANK_DESC));
 		this.layoutRow(new Setting(el).setName("Note layout").setDesc(LAYOUT_DESC));
 		for (const k of KINDS) this.prefixRow(new Setting(el).setName(`${KIND_INFO[k].label}: event name`).setDesc(PREFIX_DESC), k);
 		new Setting(el).setName("Amounts").setHeading();
@@ -67,6 +71,18 @@ export class FinanceSettingTab extends PluginSettingTab {
 				.setValue(this.plugin.settings.folders[kind])
 				.onChange(async (value) => {
 					this.plugin.settings.folders[kind] = cleanFolder(value);
+					await this.plugin.saveSettings();
+				}),
+		);
+	}
+
+	private bankRow(s: Setting): void {
+		s.addText((text) =>
+			text
+				.setPlaceholder(this.plugin.settings.folders.budget)
+				.setValue(this.plugin.settings.folders.bank)
+				.onChange(async (value) => {
+					this.plugin.settings.folders.bank = cleanFolder(value);
 					await this.plugin.saveSettings();
 				}),
 		);
