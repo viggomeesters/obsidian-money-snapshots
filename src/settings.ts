@@ -4,7 +4,7 @@ import { cleanFolder } from "./events.ts";
 import { KIND_INFO, type Kind } from "./model.ts";
 import type MoneySnapshots from "./main.ts";
 
-const FOLDER_DESC = "New snapshots go here. Every note with a finance property is shown, wherever it is.";
+const FOLDER_DESC = "New snapshots go here. Every note with a snapshot category or a finance property is shown, wherever it is.";
 const BANK_DESC =
 	"Where your bank months are written: notes with finance: bank, one per month. Empty: the monthly budget folder. Bank months are read wherever they are; this folder is shown when there are none yet.";
 const PREFIX_DESC = "The word after the date in the name, as in 20261214-budget-december-2026.";

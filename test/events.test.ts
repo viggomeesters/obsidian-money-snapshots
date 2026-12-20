@@ -42,9 +42,7 @@ test("event properties are added, never overwritten", () => {
 });
 
 test("the style follows a Bubble Vault profile", () => {
-	assert.equal(styleFromProfile(null).profile, false);
 	const style = styleFromProfile('locale = "nl"\n[activity]\nheading = "Activiteit"\n[layout]\nback = "Terug"\nfinder = "off"\n[templates]\nevent_cssclasses = ["a", "b"]\nevent_status = ""\n');
-	assert.equal(style.profile, true);
 	assert.equal(style.activityHeading, "Activiteit");
 	assert.equal(style.back, "Terug");
 	assert.equal(style.finder, false);

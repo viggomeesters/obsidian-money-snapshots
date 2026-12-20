@@ -4,8 +4,8 @@ import { DEFAULT_CATEGORIES, parseCategories, categoriesText, type CategoryRule,
 
 export interface FinanceSettings {
 	/**
-	 * Where new snapshots go; existing ones are found by their `finance`
-	 * property, wherever they are. `bank`: where the bank months are written by
+	 * Where new snapshots go; existing ones are found by their `category` or
+	 * `finance` property, wherever they are. `bank`: where the bank months are written by
 	 * another tool; empty means the budget folder.
 	 */
 	folders: Record<Kind, string> & { bank: string };

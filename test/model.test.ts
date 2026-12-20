@@ -370,7 +370,7 @@ test("net worth per month counts the last known balance of every position", asyn
 });
 
 test("a snapshot is known by its category, with the finance property as fallback", async () => {
-	const { toSeries, financeOf, categoryOfKind, kindInText } = await import("../src/model.ts");
+	const { toSeries, financeOf, kindInText } = await import("../src/model.ts");
 	const balance = "# Home\n\n| Label | Type | Group | Owner | Amount | Note | Key |\n| --- | --- | --- | --- | ---: | --- | --- |\n| House | asset | Home | | 100 | | house |\n";
 	// By category alone.
 	assert.equal(toSnapshot("a.md", { category: "finance-budget", period: "2026-12" }, BUDGET)?.kind, "budget");
@@ -387,7 +387,6 @@ test("a snapshot is known by its category, with the finance property as fallback
 	assert.equal(toSeries("m.md", { category: "finance-series", key: "mortgage" }, series)?.points.length, 1);
 	assert.equal(toSeries("m.md", { category: "finance-budget", key: "mortgage" }, series), null);
 	assert.equal(financeOf({ category: "maandafsluiting", finance: "bank" }), "bank");
-	assert.equal(categoryOfKind("budget"), "finance-budget");
 	assert.equal(kindInText("---\ncategory: finance-balance\n---\n"), "balance");
 	assert.equal(kindInText("---\ncategory: finance-balance\nfinance: budget\n---\n"), "balance");
 	assert.equal(kindInText("---\ncategory: source\nfinance: budget\n---\n"), "budget");

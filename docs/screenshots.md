@@ -40,7 +40,7 @@ While it runs, any program on your computer can drive this Obsidian through that
 node scripts/screenshots.mjs --vault money-snapshots-demo
 ```
 
-The script makes the household in the folder `Demo household` (four budget snapshots and a scenario, four for assets and debts and an incomplete one, balance notes for the mortgage and the home, and six bank months from July to December 2026, the last one incomplete), sets the window to 1180 × 860 at double density and writes the nine pictures to `docs/images/`. It needs Node 22.18 or later and no packages. It works only in the vault you name, refuses a vault with notes of its own, and on a second run uses the household that is there. It sets the plugin's folders, note layout and currency in that test vault. The *This month* block follows today's date, so a run in a later month shows other figures there.
+The script makes the household in the folder `Demo household` (four budget snapshots and a scenario, four for assets and debts and an incomplete one, balance notes for the mortgage and the home, and six bank months from July to December 2026, the last one incomplete), sets the window to 1180 × 860 at double density and writes the nine pictures to `docs/images/`. It needs Node 22.18 or later and no packages. It works only in the vault you name, refuses a vault with notes of its own, and on a second run uses the household that is there. It sets the plugin's folders, currency in that test vault. The *This month* block follows today's date, so a run in a later month shows other figures there.
 
 ## 3. The hero
 

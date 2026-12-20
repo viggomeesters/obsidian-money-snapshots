@@ -8,8 +8,6 @@ import { slug, type Frontmatter } from "./model.ts";
 
 /** What the plugin takes from a Bubble Vault profile. */
 export interface VaultStyle {
-	/** True when the vault has a Bubble Vault profile. */
-	profile: boolean;
 	back: string;
 	finder: boolean;
 	eventCssclasses: string[];
@@ -21,7 +19,6 @@ export interface VaultStyle {
 }
 
 export const DEFAULT_STYLE: VaultStyle = {
-	profile: false,
 	back: "Back",
 	finder: true,
 	eventCssclasses: ["vault-navigation", "vault-dashboard", "vault-event", "vault-event-v1-1", "vault-event-compact"],
@@ -46,7 +43,6 @@ const LIST = /^([A-Za-z_]+)\s*=\s*\[([^\]]*)\]/;
 export function styleFromProfile(toml: string | null): VaultStyle {
 	const style: VaultStyle = { ...DEFAULT_STYLE, eventCssclasses: [...DEFAULT_STYLE.eventCssclasses] };
 	if (toml === null) return style;
-	style.profile = true;
 	let table = "";
 	for (const raw of toml.split(/\r?\n/)) {
 		const line = raw.trim();
