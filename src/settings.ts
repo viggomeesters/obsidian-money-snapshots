@@ -1,15 +1,13 @@
 import { PluginSettingTab, Setting, type App, type SettingDefinitionItem } from "obsidian";
-import { categoriesText, cleanCurrency, DEFAULT_SETTINGS, parseCategories, type Layout } from "./config.ts";
+import { categoriesText, cleanCurrency, DEFAULT_SETTINGS, parseCategories } from "./config.ts";
 import { cleanFolder } from "./events.ts";
 import { KIND_INFO, type Kind } from "./model.ts";
 import type MoneySnapshots from "./main.ts";
 
-const FOLDER_DESC = "New snapshots go here. Every note with a finance property is shown, wherever it is.";
+const FOLDER_DESC = "New snapshots go here. Every note with a snapshot category or a finance property is shown, wherever it is.";
 const BANK_DESC =
 	"Where your bank months are written: notes with finance: bank, one per month. Empty: the monthly budget folder. Bank months are read wherever they are; this folder is shown when there are none yet.";
-const LAYOUT_DESC =
-	"Plain: one note per snapshot. Event packages: a dated folder per snapshot, in the Bubble Vault format. Automatic: event packages when the vault has a Bubble Vault profile.";
-const PREFIX_DESC = "Event packages only: the word after the date in the name, as in 20261214-budget-december-2026.";
+const PREFIX_DESC = "The word after the date in the name, as in 20261214-budget-december-2026.";
 const CURRENCY_DESC = "Three letters, such as EUR, USD or GBP. Amounts in notes are plain numbers; this only sets how they are shown.";
 const CATEGORY_DESC =
 	"One per line as Name = role. Roles: income, expense, savings (set aside before living) and living (your budget for daily spending). The order here is the order and colour on the dashboard. A category in a note that is not listed counts as an expense.";
@@ -36,7 +34,6 @@ export class FinanceSettingTab extends PluginSettingTab {
 				items: [
 					...KINDS.map((k) => ({ name: `${KIND_INFO[k].label}: folder`, desc: FOLDER_DESC, render: (s: Setting) => this.folderRow(s, k) })),
 					{ name: "Bank months: folder", desc: BANK_DESC, render: (s: Setting) => this.bankRow(s) },
-					{ name: "Note layout", desc: LAYOUT_DESC, render: (s: Setting) => this.layoutRow(s) },
 					...KINDS.map((k) => ({ name: `${KIND_INFO[k].label}: event name`, desc: PREFIX_DESC, render: (s: Setting) => this.prefixRow(s, k) })),
 				],
 			},
@@ -57,7 +54,6 @@ export class FinanceSettingTab extends PluginSettingTab {
 		new Setting(el).setName("New snapshots").setHeading();
 		for (const k of KINDS) this.folderRow(new Setting(el).setName(`${KIND_INFO[k].label}: folder`).setDesc(FOLDER_DESC), k);
 		this.bankRow(new Setting(el).setName("Bank months: folder").setDesc(BANK_DESC));
-		this.layoutRow(new Setting(el).setName("Note layout").setDesc(LAYOUT_DESC));
 		for (const k of KINDS) this.prefixRow(new Setting(el).setName(`${KIND_INFO[k].label}: event name`).setDesc(PREFIX_DESC), k);
 		new Setting(el).setName("Amounts").setHeading();
 		this.currencyRow(new Setting(el).setName("Currency").setDesc(CURRENCY_DESC));
@@ -95,20 +91,6 @@ export class FinanceSettingTab extends PluginSettingTab {
 				.setValue(this.plugin.settings.prefixes[kind])
 				.onChange(async (value) => {
 					this.plugin.settings.prefixes[kind] = value.trim();
-					await this.plugin.saveSettings();
-				}),
-		);
-	}
-
-	private layoutRow(s: Setting): void {
-		s.addDropdown((dropdown) =>
-			dropdown
-				.addOption("auto", "Automatic")
-				.addOption("plain", "Plain notes")
-				.addOption("events", "Event packages")
-				.setValue(this.plugin.settings.layout)
-				.onChange(async (value) => {
-					this.plugin.settings.layout = (["auto", "plain", "events"] as Layout[]).find((l) => l === value) ?? "auto";
 					await this.plugin.saveSettings();
 				}),
 		);

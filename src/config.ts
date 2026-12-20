@@ -2,19 +2,15 @@
 import { cleanFolder } from "./events.ts";
 import { DEFAULT_CATEGORIES, parseCategories, categoriesText, type CategoryRule, type Kind } from "./model.ts";
 
-/** auto: event packages in a vault with a Bubble Vault profile, plain notes elsewhere. */
-export type Layout = "auto" | "plain" | "events";
-
 export interface FinanceSettings {
 	/**
-	 * Where new snapshots go; existing ones are found by their `finance`
-	 * property, wherever they are. `bank`: where the bank months are written by
+	 * Where new snapshots go; existing ones are found by their `category` or
+	 * `finance` property, wherever they are. `bank`: where the bank months are written by
 	 * another tool; empty means the budget folder.
 	 */
 	folders: Record<Kind, string> & { bank: string };
 	/** The word after the date in an event package's name. */
 	prefixes: Record<Kind, string>;
-	layout: Layout;
 	/** ISO 4217, such as EUR. */
 	currency: string;
 	categories: CategoryRule[];
@@ -23,7 +19,6 @@ export interface FinanceSettings {
 export const DEFAULT_SETTINGS: FinanceSettings = {
 	folders: { budget: "Finance/Budget", balance: "Finance/Balance", bank: "" },
 	prefixes: { budget: "budget", balance: "balance" },
-	layout: "auto",
 	currency: "EUR",
 	categories: DEFAULT_CATEGORIES,
 };
@@ -59,7 +54,6 @@ export function normalizeSettings(data: unknown): FinanceSettings {
 			budget: string(prefixes.budget, DEFAULT_SETTINGS.prefixes.budget).trim(),
 			balance: string(prefixes.balance, DEFAULT_SETTINGS.prefixes.balance).trim(),
 		},
-		layout: raw.layout === "plain" || raw.layout === "events" ? raw.layout : "auto",
 		currency: cleanCurrency(string(raw.currency, "")) ?? DEFAULT_SETTINGS.currency,
 		categories: rules.length ? rules : DEFAULT_CATEGORIES.map((c) => ({ ...c })),
 	};

@@ -626,10 +626,37 @@ export function withTitle(content: string, title: string): string | null {
 	return null;
 }
 
-/** The `finance` property as the note's text has it, for a note the metadata cache has not read yet. */
+/**
+ * What a note is to this plugin, by `category`: a snapshot is a Bubble Vault
+ * event record and the plugin knows its records by category, never by folder.
+ * `bank` has no entry: bank months are written by another tool under its own
+ * category and are known by `finance: bank`.
+ */
+export const RECORD_CATEGORIES: Readonly<Record<string, "budget" | "balance" | "series">> = {
+	"finance-budget": "budget",
+	"finance-balance": "balance",
+	"finance-series": "series",
+};
+
+/** The category of a new snapshot of `kind`. */
+export function categoryOfKind(kind: Kind): string {
+	return `finance-${kind}`;
+}
+
+/**
+ * The kind of note a frontmatter describes: its `category` when that is one of
+ * ours, else its `finance` property, so a note without the category still counts.
+ */
+export function financeOf(fm: Frontmatter): unknown {
+	const category = text(fm.category).toLowerCase();
+	return Object.prototype.hasOwnProperty.call(RECORD_CATEGORIES, category) ? RECORD_CATEGORIES[category] : fm.finance;
+}
+
+/** The kind as the note's text has it (category, else `finance`), for a note the metadata cache has not read yet. */
 export function kindInText(content: string): Kind | null {
 	const head = FRONTMATTER.exec(content)?.[0] ?? "";
-	return parseKind(/^finance:\s*["']?([A-Za-z]+)["']?\s*(?:#.*)?$/m.exec(head)?.[1]);
+	const value = (key: string) => new RegExp(`^${key}:\\s*["']?([A-Za-z-]+)["']?\\s*(?:#.*)?$`, "m").exec(head)?.[1];
+	return parseKind(financeOf({ category: value("category"), finance: value("finance") }));
 }
 
 export function parseStatus(value: unknown): Status {
@@ -642,12 +669,13 @@ function isTrue(value: unknown): boolean {
 }
 
 /**
- * The snapshot in a note, or null when the note is none: it needs a `finance`
- * property of `budget` or `balance`. A snapshot without a usable `period` or
+ * The snapshot in a note, or null when the note is none: it needs a `category`
+ * of `finance-budget` or `finance-balance`, or else a `finance` property of
+ * `budget` or `balance`. A snapshot without a usable `period` or
  * `date` is still shown, with a problem, at the start of time.
  */
 export function toSnapshot(path: string, fm: Frontmatter, content: string): Snapshot | null {
-	const kind = parseKind(fm.finance);
+	const kind = parseKind(financeOf(fm));
 	if (!kind) return null;
 	const parsed = parseLines(content, kind);
 	const problems = [...parsed.problems];
@@ -947,7 +975,7 @@ export function isSeries(value: unknown): boolean {
  * the balances; a month (`2024-03`) counts as its last day.
  */
 export function toSeries(path: string, fm: Frontmatter, content: string): BalanceSeries | null {
-	if (!isSeries(fm.finance)) return null;
+	if (!isSeries(financeOf(fm))) return null;
 	const base = path.split("/").pop()?.replace(/\.md$/i, "") ?? path;
 	const label = text(fm.name) || titleOf(content) || base;
 	const problems: string[] = [];

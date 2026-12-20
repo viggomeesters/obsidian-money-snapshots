@@ -80,4 +80,4 @@ Choose the month in the list above the table; the bank tab shows the same month.
 
 ![Inflow and spending per month, and the list of months with an incomplete one marked](images/bank-months.png)
 
-The setting **Bank months: folder** says where the bank months are written (empty: the monthly budget folder). Like snapshots, bank months are found by their `finance` property wherever they are.
+The setting **Bank months: folder** says where the bank months are written (empty: the monthly budget folder). Bank months are found by their `finance: bank` property wherever they are.

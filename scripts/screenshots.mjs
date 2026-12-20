@@ -74,7 +74,6 @@ const made = await run(async (folder, vault, total) => {
 	const all = [...plugin.snapshots("budget"), ...plugin.snapshots("balance")];
 	if (all.length && all.length !== total) return { error: `"${folder}" holds ${all.length} of ${total} snapshots; delete the folder and run again.` };
 	plugin.settings.folders = { budget: folder, balance: folder, bank: "" };
-	plugin.settings.layout = "plain";
 	plugin.settings.currency = "EUR";
 	await plugin.saveSettings();
 	if (all.length) return { made: 0 };
