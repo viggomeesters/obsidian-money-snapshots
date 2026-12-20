@@ -405,7 +405,8 @@ export class Cockpit {
 			words.createDiv({ cls: "fm-muted fm-check-hint", text: check.hint });
 		}
 
-		const before = months[months.indexOf(month) - 1] ?? null;
+		// Compared with the latest month before it that has a period of its own.
+		const before = [...months].reverse().find((m) => m.period && month.period && m.period < month.period) ?? null;
 		const delta = (now: number | null, was: number | null | undefined) => (now !== null && was !== null && was !== undefined ? now - was : null);
 		const cards = head.createDiv({ cls: "fm-cards" });
 		const versus = before ? `Compared with ${this.monthLabel(before)}` : undefined;
@@ -450,7 +451,9 @@ export class Cockpit {
 
 	/** Inflow and spending per month; an incomplete month is an open dot. */
 	private bankTrend(body: HTMLElement, months: BankMonth[]): void {
-		const dated = months.filter((m) => m.period && (m.inflow !== null || m.spent !== null));
+		// Only months with both totals; one period counts once (the last note of it).
+		const byPeriod = new Map(months.filter((m) => m.period && m.inflow !== null && m.spent !== null).map((m) => [m.period, m]));
+		const dated = [...byPeriod.values()];
 		if (dated.length < 2) return;
 		const section = this.section(body, "Inflow and spending", "Per bank month");
 		const day = (month: string) => Date.parse(`${month}-01T00:00:00Z`) / 86400000;

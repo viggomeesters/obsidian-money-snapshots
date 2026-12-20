@@ -137,8 +137,8 @@ test("budget and actual per category and per key", () => {
 	// A key the budget does not have is a row of its own; a line without a key goes to its own row.
 	assert.deepEqual(row("Transport")?.keys.map((k) => [k.key, k.budget, k.actual]), [["bike", 0, 8500]]);
 	assert.deepEqual(row("Income")?.keys.map((k) => [k.key, k.budget, k.actual]), [["salary-robin", 320000, 320000], ["", 0, 1250]]);
-	// The living budget has a key; the groceries have none, so the planned line shows nothing spent.
-	assert.deepEqual(row("Living")?.keys.map((k) => [k.key, k.budget, k.actual, k.delta]), [["living", 60000, 0, -60000], ["", 0, 64025, 64025]]);
+	// Variable spending has no key; with one living budget line it counts toward that line.
+	assert.deepEqual(row("Living")?.keys.map((k) => [k.key, k.budget, k.actual, k.delta]), [["living", 60000, 64025, 4025]]);
 	assert.deepEqual([row("Living")?.budget, row("Living")?.actual], [60000, 64025]);
 	assert.equal(row("Living")?.role, "living");
 });
@@ -149,4 +149,14 @@ test("without a budget in the month every row has a budget of 0", () => {
 	const result = budgetActual(month, [DEC], DEFAULT_CATEGORIES);
 	assert.equal(result.budget, null);
 	assert.ok(result.rows.every((r) => r.budget === 0 && r.delta === r.actual));
+});
+
+test("a known key lands on its budget line, whatever category the bank line has", () => {
+	const content = BANK.replace("| Energy | Utilities | 160.00 |", "| Energy | Housing | 160.00 |");
+	const month = toBankMonth("bank.md", { finance: "bank", period: "2027-01" }, content);
+	assert.ok(month);
+	const result = budgetActual(month, [DEC], DEFAULT_CATEGORIES);
+	const row = (c: string) => result.rows.find((r) => r.category === c);
+	assert.deepEqual([row("Utilities")?.budget, row("Utilities")?.actual], [14000, 16000]);
+	assert.deepEqual([row("Housing")?.budget, row("Housing")?.actual], [125000, 125000]);
 });

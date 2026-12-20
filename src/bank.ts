@@ -187,27 +187,34 @@ export interface BudgetActual {
 
 /**
  * The month's actual lines next to the budget that counts in it, per
- * category in the order of the settings, and per key within a category. A
- * budget line that saw no money has an actual of 0; actual lines without a key,
- * or with a key the budget does not have, are a row of their own.
+ * category in the order of the settings, and per key within a category. An
+ * actual line with a key the budget has is booked on that budget line, in the
+ * budget's category, so a key always lands in one place. A budget line that
+ * saw no money has an actual of 0. Lines without a key count toward the one
+ * budget line of a living category (variable spending has no key); elsewhere
+ * they, and keys the budget does not have, are a row of their own.
  */
 export function budgetActual(month: BankMonth, snapshots: Snapshot[], rules: CategoryRule[]): BudgetActual {
 	const budget = month.period ? budgetFor(snapshots, month.period) : null;
 	const planned = budget?.lines ?? [];
-	const names = categoryOrder([...planned.map((l) => l.category), ...month.lines.map((l) => l.category)], rules);
-	if ([...planned, ...month.lines].some((l) => !l.category)) names.push("");
+	const byKey = new Map(planned.map((l) => [l.key, l]));
+	// Where each actual line is booked: its budget line's category when its key is known, else its own.
+	const booked = month.lines.map((line) => ({ line, category: (line.key ? byKey.get(line.key)?.category : undefined) ?? line.category }));
+	const names = categoryOrder([...planned.map((l) => l.category), ...booked.map((b) => b.category)], rules);
+	if (planned.some((l) => !l.category) || booked.some((b) => !b.category)) names.push("");
 	const rows: CategoryRow[] = [];
 	for (const category of names) {
 		const id = category.toLowerCase();
+		const role = roleOf(category, rules);
 		const mine = planned.filter((l) => l.category.toLowerCase() === id);
-		const actual = month.lines.filter((l) => l.category.toLowerCase() === id);
 		const keys = new Map<string, KeyRow>();
 		for (const line of mine) keys.set(line.key, { key: line.key, label: line.label, budget: line.cents, actual: 0, delta: 0, lines: [] });
 		const loose: KeyRow = { key: "", label: "Without a budget key", budget: 0, actual: 0, delta: 0, lines: [] };
-		for (const line of actual) {
-			let row = line.key ? keys.get(line.key) : undefined;
+		const single = role === "living" && mine.length === 1 ? keys.get(mine[0].key) : undefined;
+		for (const { line } of booked.filter((b) => b.category.toLowerCase() === id)) {
+			let row = line.key ? keys.get(line.key) : single;
 			if (!row && line.key) {
-				// A key the budget of this category does not know: its own row, named after its first line.
+				// A key the budget does not know: its own row, named after its first line.
 				row = { key: line.key, label: line.label, budget: 0, actual: 0, delta: 0, lines: [] };
 				keys.set(line.key, row);
 			}
@@ -220,7 +227,7 @@ export function budgetActual(month: BankMonth, snapshots: Snapshot[], rules: Cat
 		for (const row of list) row.delta = row.actual - row.budget;
 		const sumBudget = list.reduce((sum, r) => sum + r.budget, 0);
 		const sumActual = list.reduce((sum, r) => sum + r.actual, 0);
-		rows.push({ category, role: roleOf(category, rules), budget: sumBudget, actual: sumActual, delta: sumActual - sumBudget, keys: list });
+		rows.push({ category, role, budget: sumBudget, actual: sumActual, delta: sumActual - sumBudget, keys: list });
 	}
 	return { month: month.period, budget, rows };
 }

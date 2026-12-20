@@ -68,7 +68,7 @@ The lines are read from the one table whose header is exactly `| Line | Category
 
 ![Budget and actual for November: per category the budget, the actual amount and the difference, with Utilities opened per key](images/budget-actual.png)
 
-For a bank month the *Monthly budget* dashboard takes the budget snapshot that counts in that month, by the same rule as the chart: a snapshot counts until the next one starts, for at most a year. It then shows per category the budget, the actual amount and the difference. Open a category to see it per key: a budget line that saw no money shows 0, and lines without a key, or with a key the budget does not have, get a row of their own.
+For a bank month the *Monthly budget* dashboard takes the budget snapshot that counts in that month, by the same rule as the chart: a snapshot counts until the next one starts, for at most a year. It then shows per category the budget, the actual amount and the difference. Open a category to see it per key. A line whose key is in the budget is booked on that budget line, in the budget's category. A budget line that saw no money shows 0. Lines without a key count toward the budget line of a living category when it has just one (variable spending has no key); elsewhere they, and keys the budget does not have, get a row of their own.
 
 Choose the month in the list above the table; the bank tab shows the same month.
 
