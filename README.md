@@ -69,7 +69,7 @@ A snapshot is one Markdown note with a `finance` property and a table of lines; 
 
 ## Status and privacy
 
-The latest release is 0.3.0; see the [changelog](CHANGELOG.md). Tested on desktop (Linux), not yet on mobile.
+The latest release is 0.4.0; see the [changelog](CHANGELOG.md). Tested on desktop (Linux), not yet on mobile.
 
 Money Snapshots reads the notes in your vault with a snapshot category (`finance-budget`, `finance-balance`, `finance-series`) or a `finance` property (bank months only ever read), and to find them it goes through the list of your Markdown notes. It makes new snapshot notes in the folders you chose and changes a snapshot note, wherever it lives, only when you edit it in the cockpit, through Obsidian's own file API. It also reads `.bubble-vault/profile.toml` when the vault has one, looks through the file list for the vault's status view, and on desktop puts a Finder link with the vault's folder on your disk in a new snapshot note, as other Bubble Vault events have (a profile setting can turn it off). It makes no network requests, collects nothing and has no telemetry.
 
