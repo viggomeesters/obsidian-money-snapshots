@@ -6,8 +6,12 @@ import { DEFAULT_CATEGORIES, parseCategories, categoriesText, type CategoryRule,
 export type Layout = "auto" | "plain" | "events";
 
 export interface FinanceSettings {
-	/** Where new snapshots go; existing ones are found by their `finance` property, wherever they are. */
-	folders: Record<Kind, string>;
+	/**
+	 * Where new snapshots go; existing ones are found by their `finance`
+	 * property, wherever they are. `bank`: where the bank months are written by
+	 * another tool; empty means the budget folder.
+	 */
+	folders: Record<Kind, string> & { bank: string };
 	/** The word after the date in an event package's name. */
 	prefixes: Record<Kind, string>;
 	layout: Layout;
@@ -17,7 +21,7 @@ export interface FinanceSettings {
 }
 
 export const DEFAULT_SETTINGS: FinanceSettings = {
-	folders: { budget: "Finance/Budget", balance: "Finance/Balance" },
+	folders: { budget: "Finance/Budget", balance: "Finance/Balance", bank: "" },
 	prefixes: { budget: "budget", balance: "balance" },
 	layout: "auto",
 	currency: "EUR",
@@ -49,6 +53,7 @@ export function normalizeSettings(data: unknown): FinanceSettings {
 		folders: {
 			budget: cleanFolder(string(folders.budget, DEFAULT_SETTINGS.folders.budget)),
 			balance: cleanFolder(string(folders.balance, DEFAULT_SETTINGS.folders.balance)),
+			bank: cleanFolder(string(folders.bank, DEFAULT_SETTINGS.folders.bank)),
 		},
 		prefixes: {
 			budget: string(prefixes.budget, DEFAULT_SETTINGS.prefixes.budget).trim(),
@@ -58,6 +63,11 @@ export function normalizeSettings(data: unknown): FinanceSettings {
 		currency: cleanCurrency(string(raw.currency, "")) ?? DEFAULT_SETTINGS.currency,
 		categories: rules.length ? rules : DEFAULT_CATEGORIES.map((c) => ({ ...c })),
 	};
+}
+
+/** The folder of the bank months: its own setting, else the budget folder. */
+export function bankFolder(settings: FinanceSettings): string {
+	return settings.folders.bank || settings.folders.budget;
 }
 
 export { categoriesText, parseCategories };

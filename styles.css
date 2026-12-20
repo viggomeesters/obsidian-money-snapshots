@@ -788,3 +788,100 @@ textarea.fm-setting-area {
 .fm-extra {
 	align-items: center;
 }
+
+/* Bank */
+
+.fm-section-head .fm-actions {
+	margin-left: auto;
+	align-items: center;
+	font-size: var(--font-ui-small);
+}
+
+.fm-badge.is-warning {
+	border-style: solid;
+	border-color: var(--color-orange);
+	color: var(--color-orange);
+}
+
+.fm-checks {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+	gap: var(--size-4-3);
+}
+
+.fm-check {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--size-4-2);
+	padding: var(--size-4-3);
+	border: var(--border-width) solid var(--background-modifier-border);
+	border-left-width: 3px;
+	border-radius: var(--fm-radius);
+	color: var(--text-muted);
+}
+
+.fm-check.is-good {
+	border-left-color: var(--color-green);
+}
+
+.fm-check.is-bad {
+	border-left-color: var(--color-red);
+	background: rgba(var(--color-red-rgb), 0.08);
+}
+
+.fm-check-icon,
+.fm-check-mark {
+	display: inline-flex;
+	flex-shrink: 0;
+}
+
+.fm-check-mark {
+	margin-right: var(--size-4-1);
+	vertical-align: middle;
+	color: var(--text-faint);
+}
+
+.fm-check.is-good .fm-check-icon,
+.fm-check-mark.is-good {
+	color: var(--color-green);
+}
+
+.fm-check.is-bad .fm-check-icon,
+.fm-check-mark.is-bad {
+	color: var(--color-red);
+}
+
+.fm-check-mark .svg-icon {
+	width: var(--icon-s);
+	height: var(--icon-s);
+}
+
+.fm-check-label {
+	color: var(--text-normal);
+	font-weight: var(--font-semibold);
+}
+
+.fm-check-hint {
+	font-size: var(--font-ui-smaller);
+}
+
+.fm-row-month {
+	cursor: pointer;
+}
+
+.fm-row-month:hover th,
+.fm-row-month:hover td {
+	background: var(--background-modifier-hover);
+}
+
+.fm-row-month.is-active th {
+	font-weight: var(--font-semibold);
+}
+
+.fm-row-month .fm-badge {
+	margin-left: var(--size-4-2);
+}
+
+.fm-negative {
+	color: var(--color-red);
+}

@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-20
+
+### Added
+
+- A third tab, *Bank*: one note per closed month of bank exports (`finance: bank`), written by another tool and only read. Per month the three checks as pass or fail, inflow, spending and the other totals, and the net per account; a chart of inflow and spending; a list of months with incomplete ones marked, where a click opens the note (#23).
+- *Budget and actual* on the monthly budget dashboard: a bank month next to the budget snapshot that counts in it, per category with budget, actual and difference, and per key when a category is opened (#23).
+- The setting *Bank months: folder*.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added

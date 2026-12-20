@@ -25,6 +25,10 @@
 
 *Follow one account or loan through every balance you ever noted.*
 
+![Budget and actual for one bank month: per category the budget, the actual amount and the difference, with one category opened per line](docs/images/budget-actual.png)
+
+*See where a month went over or under budget, down to the line.*
+
 All figures in the screenshots are invented.
 
 ## Who it is for
@@ -38,7 +42,7 @@ Money Snapshots keeps two things, each on its own tab: your *Monthly budget* (wh
 - **You do it once per change.** A snapshot counts until the next one starts, and a new one begins as a copy of the last, so you only change what differs.
 - **It stays yours.** Every snapshot is an ordinary note with a table. You can read and edit it without this plugin, and nothing leaves your vault.
 
-There are no transactions and no bank import. Money Snapshots is a record-keeping tool and gives no financial advice.
+A third tab, *Bank*, shows what really happened: one note per closed month of bank exports, made by a tool of your own, with its checks, inflow and spending. The budget dashboard puts that month next to the budget that counted in it, per category. Money Snapshots imports nothing itself and is a record-keeping tool; it gives no financial advice.
 
 ## Get started
 
@@ -57,6 +61,7 @@ Next time, make a new snapshot from the last one and change what differs.
 A snapshot is one Markdown note with a `finance` property and a table of lines; the plugin finds these notes wherever they live and writes only the rows you change and the totals. The table is the truth, so you can edit it by hand.
 
 - [Snapshot notes](docs/snapshot-notes.md): the properties, the table and how the sums work, with an example note.
+- [Bank months](docs/bank-months.md): the note a monthly bank export writes, the bank tab and budget and actual.
 - [Settings](docs/settings.md): folders, currency and your own budget categories.
 - [With Bubble Vault](docs/bubble-vault.md): snapshots as event packages in a dossier.
 - [Development](docs/development.md): build, check and where the code lives.
@@ -64,8 +69,8 @@ A snapshot is one Markdown note with a `finance` property and a table of lines; 
 
 ## Status and privacy
 
-The latest release is 0.2.0; see the [changelog](CHANGELOG.md). Tested on desktop (Linux), not yet on mobile.
+The latest release is 0.3.0; see the [changelog](CHANGELOG.md). Tested on desktop (Linux), not yet on mobile.
 
-Money Snapshots reads the notes in your vault that have a `finance` property, and to find them it goes through the list of your Markdown notes. It makes new snapshot notes in the folders you chose and changes a snapshot note, wherever it lives, only when you edit it in the cockpit, through Obsidian's own file API. In a vault with Bubble Vault it also reads `.bubble-vault/profile.toml`, looks through the file list for the vault's status view, and can put a Finder link with the vault's folder on your disk in a new snapshot note, as other events in that vault have. It makes no network requests, collects nothing and has no telemetry.
+Money Snapshots reads the notes in your vault that have a `finance` property (bank months only ever read), and to find them it goes through the list of your Markdown notes. It makes new snapshot notes in the folders you chose and changes a snapshot note, wherever it lives, only when you edit it in the cockpit, through Obsidian's own file API. In a vault with Bubble Vault it also reads `.bubble-vault/profile.toml`, looks through the file list for the vault's status view, and can put a Finder link with the vault's folder on your disk in a new snapshot note, as other events in that vault have. It makes no network requests, collects nothing and has no telemetry.
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [MIT license](LICENSE)

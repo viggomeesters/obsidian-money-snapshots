@@ -4,6 +4,7 @@
 | --- | --- |
 | Monthly budget: folder | `Finance/Budget` |
 | Assets and debts: folder | `Finance/Balance` |
+| Bank months: folder | empty: the monthly budget folder |
 | Note layout | Automatic |
 | Monthly budget: event name, Assets and debts: event name | `budget`, `balance` |
 | Currency | `EUR` |
@@ -29,3 +30,5 @@ Groceries and fun = living
 ```
 
 **Note layout** decides what a new snapshot looks like: *Plain notes* makes one note per snapshot, such as `Finance/Budget/2027-02 Second child.md`; *Event packages* makes a [Bubble Vault](bubble-vault.md) event package; *Automatic* picks events in a vault with a Bubble Vault profile and plain notes elsewhere. Existing snapshots are found by their `finance` property, wherever they live.
+
+**Bank months: folder** is where another tool writes your [bank months](bank-months.md). The plugin never writes there; it finds bank months by their `finance` property wherever they are, and names this folder when there are none yet.

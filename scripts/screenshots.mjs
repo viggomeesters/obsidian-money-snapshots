@@ -73,7 +73,7 @@ const made = await run(async (folder, vault, total) => {
 	if (other.length) return { error: `This vault has ${other.length} notes of its own; use an empty test vault.` };
 	const all = [...plugin.snapshots("budget"), ...plugin.snapshots("balance")];
 	if (all.length && all.length !== total) return { error: `"${folder}" holds ${all.length} of ${total} snapshots; delete the folder and run again.` };
-	plugin.settings.folders = { budget: folder, balance: folder };
+	plugin.settings.folders = { budget: folder, balance: folder, bank: "" };
 	plugin.settings.layout = "plain";
 	plugin.settings.currency = "EUR";
 	await plugin.saveSettings();
@@ -142,6 +142,43 @@ const made = await run(async (folder, vault, total) => {
 	await app.vault.create(`${folder}/Mortgage balance.md`, `---\nfinance: series\nkey: mortgage\ntype: debt\ngroup: Home\nowner: Both\n---\n\n# Mortgage\n\n| Date | Amount | Note |\n| --- | ---: | --- |\n${rows.join("\n")}\n`);
 	// And the value of the home per year, from the municipality's letter.
 	await app.vault.create(`${folder}/Home value.md`, `---\nfinance: series\nkey: home\ntype: asset\ngroup: Home\nowner: Both\n---\n\n# Home\n\n| Date | Amount | Note |\n| --- | ---: | --- |\n| 2024-06-30 | 372000 | bought |\n| 2025-01-01 | 381000 | valuation |\n`);
+	// Bank months, July to December 2026, as the export tool writes them; December is not closed yet.
+	const months = [
+		["2026-07", summer, 1.0, true],
+		["2026-08", summer, 1.06, true],
+		["2026-09", summer, 0.97, true],
+		["2026-10", summer, 1.02, true],
+		["2026-11", summer, 1.11, true],
+		["2026-12", base, 0.62, false],
+	];
+	const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+	for (const [index, [period, budget, living, complete]] of months.entries()) {
+		const wobble = (n) => Math.round(n * (1 + (((index * 7 + n) % 9) - 4) / 100) * 100) / 100;
+		const rows = [];
+		for (const line of budget) {
+			if (line.category === "Living") continue;
+			const amount = ["Utilities", "Transport"].includes(line.category) ? wobble(line.cents / 100) : line.cents / 100;
+			rows.push([line.label, line.category, amount, "", line.key]);
+		}
+		const living1 = Math.round(820 * living * 100) / 100;
+		const living2 = Math.round(410 * living * 100) / 100;
+		rows.push(["Supermarkets", "Living", living1, "", ""], ["Eating out and fun", "Living", living2, "", ""]);
+		if (index === 4) rows.push(["Washing machine", "Living", 549, "replaced the old one", ""]);
+		if (index === 2) rows.push(["Tax refund", "Income", 312, "", ""]);
+		const sum = (role) => rows.filter((r) => (role === "in" ? ["Income", "Benefits"].includes(r[1]) : !["Income", "Benefits"].includes(r[1]))).reduce((t, r) => t + r[2], 0);
+		const inflow = Math.round(sum("in") * 100) / 100;
+		const spent = Math.round(sum("out") * 100) / 100;
+		const paid = Math.round(rows.filter((r) => ["Savings", "Debts"].includes(r[1])).reduce((t, r) => t + r[2], 0) * 100) / 100;
+		const net = Math.round((inflow - spent) * 100) / 100;
+		const [year, m] = period.split("-");
+		const title = `Bank ${MONTH_NAMES[Number(m) - 1]} ${year}`;
+		const table = rows.map((r) => `| ${r[0]} | ${r[1]} | ${r[2].toFixed(2)} | ${r[3]} | ${r[4]} |`).join("\n");
+		const failed = index === 4;
+		await app.vault.create(
+			`${folder}/${title}.md`,
+			`---\nfinance: bank\nperiod: ${period}\ncomplete: ${complete}\ninflow: ${inflow}\nspent: ${spent}\nnet_change: ${net}\nnet_worth_change: ${Math.round((net + paid + 120) * 100) / 100}\npaid_into_positions: ${paid}\ninterest: ${(3.1 + index * 0.4).toFixed(2)}\ncheck_classified: ${failed ? "nee" : "ja"}\ncheck_balanced: ja\ncheck_net_worth: ja\naccounts:\n  - account: "…4821"\n    net: ${Math.round(net * 0.7 * 100) / 100}\n  - account: "…0917"\n    net: ${Math.round((net - Math.round(net * 0.7 * 100) / 100) * 100) / 100}\n---\n\n# ${title}\n\n## Checks\n\n| Check | Result |\n| --- | --- |\n| Classified | ${failed ? "nee" : "ja"} |\n\n## Lines\n\n| Line | Category | Amount | Note | Key |\n| --- | --- | ---: | --- | --- |\n${table}\n`,
+		);
+	}
 	return { made: count };
 }, FOLDER, vault, TOTAL);
 if (made.error) {
@@ -178,7 +215,7 @@ async function show(kind, screen, selected = {}, more = {}) {
 	await run(
 		async (kind, screen, selected, more) => {
 			const leaf = window.app.workspace.getLeavesOfType("money-snapshots-cockpit")[0];
-			await leaf.setViewState({ type: "money-snapshots-cockpit", active: true, state: { kind, screen, selected, extra: {}, ...more } });
+			await leaf.setViewState({ type: "money-snapshots-cockpit", active: true, state: { kind, screen, selected, extra: {}, bank: false, ...more } });
 		},
 		kind,
 		screen,
@@ -213,7 +250,8 @@ await show("budget", "dashboard", {}, { extra: { budget: [whatIf] } });
 
 // Open the Children category, unless an earlier run in this session left it open.
 await run(() => {
-	const row = [...document.querySelectorAll(".fm-row-group")].find((el) => el.textContent.includes("Children"));
+	const sections = [...document.querySelectorAll(".fm-section")].filter((el) => el.textContent.startsWith("Side by side"));
+	const row = [...sections[sections.length - 1].querySelectorAll(".fm-row-group")].find((el) => el.textContent.includes("Children"));
 	if (row.querySelector(".fm-toggle").getAttribute("aria-expanded") !== "true") row.click();
 });
 await sleep(300);
@@ -246,4 +284,30 @@ await run(() => {
 	cockpit.scrollTop += section.getBoundingClientRect().top - cockpit.getBoundingClientRect().top - 70;
 });
 await shoot("estimate");
+
+await show("budget", "dashboard", {}, { bank: true, bankMonth: null });
+await shoot("bank-dashboard");
+await run(() => {
+	const section = [...document.querySelectorAll(".fm-section")].find((el) => el.textContent.startsWith("Inflow and spending"));
+	const cockpit = document.querySelector(".fm-cockpit");
+	cockpit.scrollTop += section.getBoundingClientRect().top - cockpit.getBoundingClientRect().top - 70;
+});
+await shoot("bank-months");
+
+// Budget and actual for November, with Utilities opened.
+const november = await run((folder) => window.app.plugins.plugins["money-snapshots"].bankMonths().find((m) => m.period === "2026-11" && m.path.startsWith(folder))?.path, FOLDER);
+if (!november) throw new Error("The bank month of November is missing.");
+await show("budget", "dashboard", {}, { bank: false, bankMonth: november });
+await run(() => {
+	const section = [...document.querySelectorAll(".fm-section")].find((el) => el.textContent.startsWith("Budget and actual"));
+	const row = [...section.querySelectorAll(".fm-row-group")].find((el) => el.textContent.includes("Utilities"));
+	if (row.querySelector(".fm-toggle").getAttribute("aria-expanded") !== "true") row.click();
+});
+await sleep(300);
+await run(() => {
+	const section = [...document.querySelectorAll(".fm-section")].find((el) => el.textContent.startsWith("Budget and actual"));
+	const cockpit = document.querySelector(".fm-cockpit");
+	cockpit.scrollTop += section.getBoundingClientRect().top - cockpit.getBoundingClientRect().top - 70;
+});
+await shoot("budget-actual");
 }

@@ -1,6 +1,6 @@
 {
 	"name": "obsidian-money-snapshots",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"private": true,
 	"description": "See what your month costs and what you own and owe: named snapshots with trends, kept as plain Markdown notes.",
 	"license": "MIT",
