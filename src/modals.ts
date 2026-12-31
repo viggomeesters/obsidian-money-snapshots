@@ -1,5 +1,5 @@
 import { Modal, Notice, Setting, type App } from "obsidian";
-import { atLabel, cleanCell, dateKey, isDate, isMonth, KIND_INFO, newKey, nextMonth, parseAmount, parseStatus, storeAmount, type Kind, type Line, type PositionType, type Snapshot, type Status } from "./model.ts";
+import { atLabel, cleanCell, dateKey, isDate, isMonth, KIND_INFO, LEEWAY_LABEL, LEEWAYS, linesIn, newKey, nextMonth, parseAmount, parseLeeway, parseStatus, storeAmount, type Kind, type Leeway, type Line, type PositionType, type Snapshot, type Status } from "./model.ts";
 import type MoneySnapshots from "./main.ts";
 
 function onEnter(input: HTMLInputElement, run: () => void): void {
@@ -96,9 +96,10 @@ export class NewSnapshotModal extends Modal {
 			.addToggle((toggle) => toggle.setValue(this.partial).onChange((value) => (this.partial = value)));
 		if (!this.edit && this.from) {
 			const from = this.from;
+			const count = (n: number) => `${n} ${n === 1 ? "line" : "lines"}`;
 			new Setting(contentEl)
 				.setName(`Start with the lines of ${from.name}`)
-				.setDesc(`${from.lines.length} ${from.lines.length === 1 ? "line" : "lines"}. You then change only what differs.`)
+				.setDesc(`${count(linesIn(from, nextMonth(from.at)).length)}. You then change only what differs.${from.lines.some((l) => l.once) ? " One-off lines stay behind in another month." : ""}`)
 				.addToggle((toggle) => toggle.setValue(this.copy).onChange((value) => (this.copy = value)));
 		}
 		new Setting(contentEl).addButton((button) =>
@@ -131,6 +132,9 @@ export class NewSnapshotModal extends Modal {
 	}
 }
 
+/** Types to pick from, next to the ones in use. */
+const TYPES = ["Salary", "Allowance", "Tax refund", "Bonus", "Sale", "Mortgage", "Loan", "Upkeep", "Depreciation"];
+
 /** Add a line to a snapshot, or change one. */
 export class LineModal extends Modal {
 	private label: string;
@@ -139,6 +143,14 @@ export class LineModal extends Modal {
 	private owner: string;
 	private amount: string;
 	private note: string;
+	private sort: string;
+	private leeway: Leeway | null;
+	private origin: string;
+	private checked: string;
+	private once: boolean;
+	private paid: boolean;
+	private interest: string;
+	private repayment: string;
 
 	constructor(
 		app: App,
@@ -154,6 +166,15 @@ export class LineModal extends Modal {
 		this.owner = line?.owner ?? "";
 		this.amount = line ? storeAmount(line.cents) : "";
 		this.note = line?.note ?? "";
+		this.sort = line?.sort ?? "";
+		this.leeway = line?.leeway ?? null;
+		this.origin = line?.origin ?? "";
+		this.checked = line?.checked ?? "";
+		this.once = line?.once ?? false;
+		this.paid = line?.paid ?? false;
+		const part = (cents: number | null | undefined) => (cents === null || cents === undefined ? "" : storeAmount(cents));
+		this.interest = part(line?.interest);
+		this.repayment = part(line?.repayment);
 	}
 
 	onOpen(): void {
@@ -216,12 +237,73 @@ export class LineModal extends Modal {
 			text.setValue(this.note).onChange((value) => (this.note = cleanCell(value)));
 			onEnter(text.inputEl, submit);
 		});
+		this.labels(contentEl, kind, submit);
 		new Setting(contentEl).addButton((button) =>
 			button
 				.setButtonText(this.line ? "Save" : "Add")
 				.setCta()
 				.onClick(submit),
 		);
+	}
+
+	/** Everything that says what kind of amount it is and whether it is still right; all of it may stay empty. */
+	private labels(el: HTMLElement, kind: Kind, submit: () => void): void {
+		new Setting(el).setName("Labels").setDesc("All optional.").setHeading().setClass("fm-labels");
+		new Setting(el)
+			.setName("Source")
+			.setDesc("Where the amount comes from: a letter, a contract, a [[note]] or a web address.")
+			.addText((text) => {
+				text.setValue(this.origin).onChange((value) => (this.origin = cleanCell(value)));
+				onEnter(text.inputEl, submit);
+			});
+		new Setting(el)
+			.setName("Last checked")
+			.setDesc("The day you last saw that the amount is right.")
+			.addText((text) => {
+				text.inputEl.type = "date";
+				text.setValue(this.checked).onChange((value) => (this.checked = isDate(value) ? value : ""));
+				onEnter(text.inputEl, submit);
+			});
+		if (kind !== "budget") return;
+		new Setting(el)
+			.setName("Leeway")
+			.setDesc("What you can do about it.")
+			.addDropdown((dropdown) => {
+				dropdown.addOption("", "No label");
+				for (const leeway of LEEWAYS) dropdown.addOption(leeway, LEEWAY_LABEL[leeway]);
+				dropdown.setValue(this.leeway ?? "").onChange((value) => (this.leeway = parseLeeway(value)));
+			});
+		new Setting(el)
+			.setName("Type")
+			.setDesc("What sort of line it is within its category. Upkeep and depreciation count as a cost, and leave the bank only once paid.")
+			.addText((text) => {
+				const list = el.createEl("datalist", { attr: { id: "fm-type-options" } });
+				const used = this.plugin.snapshots("budget").flatMap((s) => s.lines.map((l) => l.sort ?? ""));
+				for (const option of new Set([...used, ...TYPES].filter(Boolean))) list.createEl("option", { attr: { value: option } });
+				text.inputEl.setAttribute("list", "fm-type-options");
+				text.setValue(this.sort).onChange((value) => (this.sort = cleanCell(value)));
+				onEnter(text.inputEl, submit);
+			});
+		new Setting(el)
+			.setName("One-off")
+			.setDesc("Counts only in the first month of this snapshot, such as a bonus or a sale.")
+			.addToggle((toggle) => toggle.setValue(this.once).onChange((value) => (this.once = value)));
+		new Setting(el)
+			.setName("Paid")
+			.setDesc("Only for upkeep and depreciation: the money really leaves the bank.")
+			.addToggle((toggle) => toggle.setValue(this.paid).onChange((value) => (this.paid = value)));
+		for (const [name, field, desc] of [
+			["Interest", "interest", "For a mortgage or loan: the part that is a cost. One of the two is enough."],
+			["Repayment", "repayment", "The part that lowers the debt."],
+		] as const)
+			new Setting(el)
+				.setName(name)
+				.setDesc(desc)
+				.addText((text) => {
+					text.inputEl.inputMode = "decimal";
+					text.setValue(this[field]).onChange((value) => (this[field] = value));
+					onEnter(text.inputEl, submit);
+				});
 	}
 
 	private saving = false;
@@ -237,8 +319,14 @@ export class LineModal extends Modal {
 			new Notice("That amount is not a number.");
 			return;
 		}
+		const interest = parseAmount(this.interest);
+		const repayment = parseAmount(this.repayment);
+		if ((this.interest.trim() && interest === null) || (this.repayment.trim() && repayment === null)) {
+			new Notice("The interest or repayment is not a number.");
+			return;
+		}
 		const key = this.line?.key ?? null;
-		const values = { label: this.label, category: this.category, type: this.type, owner: this.owner, cents, note: this.note };
+		const values = { label: this.label, category: this.category, type: this.type, owner: this.owner, cents, note: this.note, sort: this.sort, leeway: this.leeway, origin: this.origin, checked: this.checked, once: this.once, paid: this.paid, interest, repayment };
 		this.saving = true;
 		const saved = await this.plugin.editLines(this.snapshot.path, (lines) => {
 			if (key === null) return [...lines, { ...values, key: newKey(this.label, lines), cells: [] }];

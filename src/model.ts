@@ -12,6 +12,8 @@ export type Status = "actual" | "projection" | "scenario";
 /** What a budget category does in the sums. */
 export type Role = "income" | "expense" | "savings" | "living";
 export type PositionType = "asset" | "debt";
+/** What can be done about a cost: nothing, end it, steer it, put it off, or it is no cost but builds wealth. */
+export type Leeway = "fixed" | "cancellable" | "target" | "deferrable" | "wealth";
 
 export const KIND_INFO: Record<Kind, { label: string; icon: string; line: string }> = {
 	budget: { label: "Monthly budget", icon: "wallet", line: "Line" },
@@ -29,6 +31,22 @@ export interface Line {
 	owner: string;
 	cents: number;
 	note: string;
+	/** Budget: what sort of line it is within its category, such as salary, allowance or upkeep. Free text. */
+	sort?: string;
+	/** Budget: null or absent when the line has no label yet. */
+	leeway?: Leeway | null;
+	/** Where the amount comes from; may hold links. */
+	origin?: string;
+	/** The day the amount was last checked, `YYYY-MM-DD`; empty when never. */
+	checked?: string;
+	/** Budget: counts only in the first month of its snapshot. */
+	once?: boolean;
+	/** Budget, upkeep and depreciation only: money really left the bank for it. */
+	paid?: boolean;
+	/** Budget: the part of a mortgage or loan payment that is interest. */
+	interest?: number | null;
+	/** Budget: the part that lowers the debt. */
+	repayment?: number | null;
 	/** The row as it stood in the note; columns the plugin does not know are written back from here. */
 	cells: string[];
 	/** The row's own text in the note; a line nobody changed is written back as this. */
@@ -84,6 +102,13 @@ export function isDate(text: string): boolean {
 export function nextMonth(month: string): string {
 	const [y, m] = month.split("-").map(Number);
 	return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+}
+
+/** The month `by` months after `month`, or before it when negative. */
+export function shiftMonth(month: string, by: number): string {
+	const [y, m] = month.split("-").map(Number);
+	const d = new Date(Date.UTC(y, m - 1 + by, 1));
+	return `${String(d.getUTCFullYear()).padStart(4, "0")}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
 // --- Amounts ---
@@ -214,7 +239,7 @@ export function categoryIndex(category: string, rules: CategoryRule[]): number {
 
 // --- The table of lines ---
 
-type Field = "label" | "category" | "type" | "owner" | "amount" | "note" | "key";
+type Field = "label" | "category" | "type" | "owner" | "amount" | "note" | "key" | "leeway" | "source" | "checked" | "once" | "paid" | "interest" | "repayment";
 
 const HEADER_FIELD: Record<string, Field> = {
 	line: "label",
@@ -239,6 +264,24 @@ const HEADER_FIELD: Record<string, Field> = {
 	notitie: "note",
 	toelichting: "note",
 	key: "key",
+	leeway: "leeway",
+	speelruimte: "leeway",
+	source: "source",
+	bron: "source",
+	herkomst: "source",
+	checked: "checked",
+	"last checked": "checked",
+	gecontroleerd: "checked",
+	"laatst gecontroleerd": "checked",
+	once: "once",
+	"one-off": "once",
+	eenmalig: "once",
+	paid: "paid",
+	betaald: "paid",
+	interest: "interest",
+	rente: "interest",
+	repayment: "repayment",
+	aflossing: "repayment",
 };
 
 const COLUMNS: Record<Kind, { field: Field; header: string }[]> = {
@@ -257,6 +300,24 @@ const COLUMNS: Record<Kind, { field: Field; header: string }[]> = {
 		{ field: "amount", header: "Amount" },
 		{ field: "note", header: "Note" },
 		{ field: "key", header: "Key" },
+	],
+};
+
+/** Columns a table gets only when a line has something to put in them. */
+const OPTIONAL_COLUMNS: Record<Kind, { field: Field; header: string }[]> = {
+	budget: [
+		{ field: "type", header: "Type" },
+		{ field: "leeway", header: "Leeway" },
+		{ field: "source", header: "Source" },
+		{ field: "checked", header: "Checked" },
+		{ field: "once", header: "Once" },
+		{ field: "paid", header: "Paid" },
+		{ field: "interest", header: "Interest" },
+		{ field: "repayment", header: "Repayment" },
+	],
+	balance: [
+		{ field: "source", header: "Source" },
+		{ field: "checked", header: "Checked" },
 	],
 };
 
@@ -292,6 +353,38 @@ function parseType(text: string): PositionType | null {
 	if (["debt", "debts", "liability", "liabilities", "loan", "mortgage", "schuld", "schulden", "lening", "hypotheek", "passiva"].includes(t)) return "debt";
 	return null;
 }
+
+const LEEWAY_WORDS: Record<Leeway, string[]> = {
+	fixed: ["fixed", "vast", "ligt vast"],
+	cancellable: ["cancellable", "cancelable", "opzegbaar"],
+	target: ["target", "target amount", "guideline", "richtbedrag"],
+	deferrable: ["deferrable", "can wait", "postponable", "uitstelbaar"],
+	wealth: ["wealth", "builds wealth", "vermogen"],
+};
+export const LEEWAYS = Object.keys(LEEWAY_WORDS) as Leeway[];
+
+export const LEEWAY_LABEL: Record<Leeway, string> = {
+	fixed: "Fixed",
+	cancellable: "Cancellable",
+	target: "Target amount",
+	deferrable: "Can wait",
+	wealth: "Builds wealth",
+};
+
+export function parseLeeway(text: string): Leeway | null {
+	const word = text.trim().toLowerCase();
+	return LEEWAYS.find((l) => LEEWAY_WORDS[l].includes(word)) ?? null;
+}
+
+/** A day as `YYYY-MM-DD`, also from `31-12-2026`; empty when it is none. */
+export function parseDay(text: string): string {
+	const raw = text.trim();
+	const m = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(raw);
+	const day = m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : raw;
+	return isDate(day) ? day : "";
+}
+
+const isYes = (text: string) => ["yes", "y", "true", "x", "ja", "j"].includes(text.trim().toLowerCase());
 
 interface FoundTable {
 	/** Line numbers of the header and of the line after the last row. */
@@ -423,9 +516,23 @@ function readTable(text: string[], kind?: Kind): ReadTable {
 			owner: cell(row, "owner"),
 			cents: cents ?? 0,
 			note: cell(row, "note"),
+			sort: typeText,
+			leeway: parseLeeway(cell(row, "leeway")),
+			origin: cell(row, "source"),
+			checked: parseDay(cell(row, "checked")),
+			once: isYes(cell(row, "once")),
+			paid: isYes(cell(row, "paid")),
+			interest: parseAmount(cell(row, "interest")),
+			repayment: parseAmount(cell(row, "repayment")),
 			cells: row,
 			source: text[table.start + 2 + index],
 		};
+		if (kind && cell(row, "checked") && !line.checked) problems.push(`"${label}" has the check date "${cell(row, "checked")}", which is no date such as 2026-12-31; it counts as not checked.`);
+		if (kind === "budget") {
+			if (cell(row, "leeway") && !line.leeway) problems.push(`"${label}" has the leeway "${cell(row, "leeway")}", which is not one of ${LEEWAYS.join(", ")}; it counts as not labelled.`);
+			for (const field of ["interest", "repayment"] as const) if (cell(row, field) && line[field] === null) problems.push(`"${label}" has no readable ${field}.`);
+			if (!splitFits(line)) problems.push(`The interest and repayment of "${label}" do not fit in its amount and are ignored.`);
+		}
 		lines.push(line);
 		entries.push(line);
 	}
@@ -444,14 +551,14 @@ export function parseLines(content: string, kind?: Kind): ParsedTable {
 
 const escapeCell = (text: string) => cleanCell(text).replace(/\|/g, "\\|");
 
-function fieldText(line: Line, field: Field): string {
+function fieldText(line: Line, field: Field, kind: Kind): string {
 	switch (field) {
 		case "label":
 			return line.label;
 		case "category":
 			return line.category;
 		case "type":
-			return line.type;
+			return kind === "budget" ? (line.sort ?? "") : line.type;
 		case "owner":
 			return line.owner;
 		case "amount":
@@ -460,18 +567,44 @@ function fieldText(line: Line, field: Field): string {
 			return line.note;
 		case "key":
 			return line.key;
+		case "leeway":
+			return line.leeway ?? "";
+		case "source":
+			return line.origin ?? "";
+		case "checked":
+			return line.checked ?? "";
+		case "once":
+		case "paid":
+			return line[field] ? "yes" : "";
+		case "interest":
+		case "repayment": {
+			const cents = line[field] ?? null;
+			return cents === null ? "" : storeAmount(cents);
+		}
 	}
 }
 
 /** What a cell of the note reads as, in the form `fieldText` gives. */
-function cellValue(cell: string, field: Field): string {
+function cellValue(cell: string, field: Field, kind: Kind): string {
 	switch (field) {
 		case "type":
-			return parseType(cell) ?? "asset";
+			return kind === "budget" ? cell : (parseType(cell) ?? "asset");
 		case "amount":
 			return storeAmount(parseAmount(cell) ?? 0);
 		case "key":
 			return slug(cell);
+		case "leeway":
+			return parseLeeway(cell) ?? "";
+		case "checked":
+			return parseDay(cell);
+		case "once":
+		case "paid":
+			return isYes(cell) ? "yes" : "";
+		case "interest":
+		case "repayment": {
+			const cents = parseAmount(cell);
+			return cents === null ? "" : storeAmount(cents);
+		}
 		default:
 			return cell;
 	}
@@ -482,22 +615,32 @@ function cellValue(cell: string, field: Field): string {
  * note had (`1.250,00`, `tbd`, a type the plugin does not know), and a row
  * with no changed cell is the note's own text.
  */
-function renderRow(fields: (Field | null)[], line: Line, columns: number): string {
+function renderRow(fields: (Field | null)[], line: Line, columns: number, kind: Kind): string {
 	const cells = fields.map((field, index) => {
-		const old = line.cells[index];
+		// A new column has no old text: what stood there is past the last header.
+		const old = index < columns ? line.cells[index] : undefined;
 		if (!field) return cleanCell(old ?? "");
-		const value = cleanCell(fieldText(line, field));
-		return old !== undefined && old !== "" && cellValue(old, field) === value ? old : value;
+		const value = cleanCell(fieldText(line, field, kind));
+		return old !== undefined && old !== "" && cellValue(old, field, kind) === value ? old : value;
 	});
-	// Cells past the last header are kept where no new column takes their place.
-	if (fields.length === columns) cells.push(...line.cells.slice(columns));
+	// Cells past the last header stay there.
+	cells.push(...line.cells.slice(columns));
 	if (line.source !== undefined && cells.length === line.cells.length && cells.every((c, i) => c === line.cells[i])) return line.source;
 	return `| ${cells.map(escapeCell).join(" | ")} |`;
 }
 
-function renderTable(headers: string[], fields: (Field | null)[], lines: Line[]): string[] {
-	const out = [`| ${headers.map(escapeCell).join(" | ")} |`, `| ${fields.map((f) => (f === "amount" ? "---:" : "---")).join(" | ")} |`];
-	for (const line of lines) out.push(renderRow(fields, { ...line, cells: [], source: undefined }, -1));
+/** The columns of a new table: the usual ones, and the optional ones that some line fills. */
+function columnsFor(kind: Kind, lines: Line[]): { field: Field; header: string }[] {
+	return [...COLUMNS[kind], ...OPTIONAL_COLUMNS[kind].filter((c) => lines.some((l) => fieldText(l, c.field, kind) !== ""))];
+}
+
+const alignOf = (field: Field | null) => (field === "amount" || field === "interest" || field === "repayment" ? "---:" : "---");
+
+function renderTable(kind: Kind, lines: Line[]): string[] {
+	const columns = columnsFor(kind, lines);
+	const fields = columns.map((c) => c.field);
+	const out = [`| ${columns.map((c) => c.header).join(" | ")} |`, `| ${fields.map(alignOf).join(" | ")} |`];
+	for (const line of lines) out.push(renderRow(fields, { ...line, cells: [], source: undefined }, -1, kind));
 	return out;
 }
 
@@ -505,7 +648,7 @@ function renderTable(headers: string[], fields: (Field | null)[], lines: Line[])
  * The note with its table replaced by `lines`; everything else stays byte for
  * byte, and so do the rows nobody changed. Columns the note has and the plugin
  * does not know are kept, as are rows without a label; columns the plugin
- * needs are added at the end. A note without a table gets one before
+ * needs are added at the end, the optional ones only once a line fills them. A note without a table gets one before
  * `beforeHeading` (the Activity section has to stay last) or at the end.
  */
 export function writeLines(content: string, kind: Kind, lines: Line[], beforeHeading = "Activity"): string {
@@ -518,7 +661,7 @@ export function writeLines(content: string, kind: Kind, lines: Line[], beforeHea
 	if (table) {
 		const headers = [...table.headers];
 		const fields = [...table.fields];
-		for (const column of COLUMNS[kind])
+		for (const column of columnsFor(kind, lines))
 			if (!fields.includes(column.field)) {
 				headers.push(column.header);
 				fields.push(column.field);
@@ -527,7 +670,7 @@ export function writeLines(content: string, kind: Kind, lines: Line[], beforeHea
 		const out: string[] = [];
 		if (added) {
 			out.push(`| ${headers.map(escapeCell).join(" | ")} |`);
-			out.push(`| ${fields.map((f, i) => table.divider[i] ?? (f === "amount" ? "---:" : "---")).join(" | ")} |`);
+			out.push(`| ${fields.map((f, i) => table.divider[i] ?? alignOf(f)).join(" | ")} |`);
 		} else out.push(text[table.start], text[table.start + 1]);
 		// A row without a label stays behind the line it stood behind.
 		const loose = new Map<string, string[]>();
@@ -542,18 +685,14 @@ export function writeLines(content: string, kind: Kind, lines: Line[], beforeHea
 		};
 		take("");
 		for (const line of lines) {
-			out.push(renderRow(fields, line, table.fields.length));
+			out.push(renderRow(fields, line, table.fields.length, kind));
 			take(line.key);
 		}
 		for (const key of [...loose.keys()]) take(key);
 		const own = parts[2 * table.start + 1] ?? eol;
 		return parts.slice(0, 2 * table.start).join("") + out.join(own) + parts.slice(2 * table.end - 1).join("");
 	}
-	const rendered = renderTable(
-		COLUMNS[kind].map((c) => c.header),
-		COLUMNS[kind].map((c) => c.field),
-		lines,
-	);
+	const rendered = renderTable(kind, lines);
 	const at = text.findIndex((l) => l.trimEnd() === `## ${beforeHeading}`);
 	if (at !== -1) {
 		const head = text.slice(0, at);
@@ -745,8 +884,72 @@ export function previousOf(snapshot: Snapshot, snapshots: Snapshot[]): Snapshot 
 
 // --- Totals ---
 
+/**
+ * Where a budget line stands in the month. `reserve`: upkeep or depreciation
+ * that was not paid; it costs something, but no money leaves the bank.
+ */
+export type Step = "income" | "fixed" | "living" | "later" | "saving" | "reserve";
+
+const RESERVE_WORDS = { upkeep: ["upkeep", "maintenance", "onderhoud"], depreciation: ["depreciation", "afschrijving"] };
+
+/** Whether a line is upkeep or depreciation, by its type; null for any other line. */
+export function wearOf(line: Line): "upkeep" | "depreciation" | null {
+	const word = (line.sort ?? "").trim().toLowerCase();
+	return RESERVE_WORDS.upkeep.includes(word) ? "upkeep" : RESERVE_WORDS.depreciation.includes(word) ? "depreciation" : null;
+}
+
+/** Whether the type says the line pays off a mortgage or a loan. */
+export function isLoan(line: Line): boolean {
+	return parseType(line.sort ?? "") === "debt";
+}
+
+/** Interest and repayment, where given, lie between nothing and the whole amount, also together. */
+export function splitFits(line: Line): boolean {
+	const parts = [line.interest ?? 0, line.repayment ?? 0];
+	return parts.every((p) => p >= 0) && parts[0] + parts[1] <= Math.max(line.cents, 0);
+}
+
+export function isSplit(line: Line): boolean {
+	return (line.interest ?? null) !== null || (line.repayment ?? null) !== null;
+}
+
+/** The part of a payment that lowers a debt; 0 when it is not split or the split does not fit. */
+export function repaymentOf(line: Line): number {
+	if (!isSplit(line) || !splitFits(line)) return 0;
+	return line.repayment ?? line.cents - (line.interest ?? 0);
+}
+
+/** The place of a line in the month: the category's role, refined by the line's own leeway and type. */
+export function stepOf(line: Line, rules: CategoryRule[]): Step {
+	const role = roleOf(line.category, rules);
+	if (role === "income") return "income";
+	// The interest of a split payment is a cost, also when the line is labelled as wealth.
+	// Without such a label or type, an interest column on savings is the note's own, such as a rate.
+	const interest = (line.leeway === "wealth" || isLoan(line)) && isSplit(line) && splitFits(line) && repaymentOf(line) < line.cents;
+	if ((role === "savings" || line.leeway === "wealth") && !interest) return "saving";
+	if (wearOf(line) && !line.paid) return "reserve";
+	if (line.leeway === "deferrable") return "later";
+	return role === "living" || line.leeway === "target" ? "living" : "fixed";
+}
+
+/** The lines of a snapshot that count in `month`: a one-off counts only in the snapshot's first month. */
+export function linesIn(snapshot: Snapshot, month: string): Line[] {
+	return month === snapshot.at ? snapshot.lines : snapshot.lines.filter((l) => !l.once);
+}
+
+/**
+ * The lines of `before` to compare `snapshot` with. A one-off counts only when
+ * both stand in the same month or in months next to each other: after that the
+ * months between them had none.
+ */
+export function priorLines(before: Snapshot, snapshot: Snapshot): Line[] {
+	const month = snapshot.at.slice(0, 7);
+	return before.at.slice(0, 7) === month ? before.lines : linesIn(before, shiftMonth(month, -1));
+}
+
 export interface BudgetTotals {
 	income: number;
+	/** Everything paid that is neither savings nor living. */
 	expenses: number;
 	savings: number;
 	/** The chosen budget for daily living. */
@@ -757,11 +960,13 @@ export interface BudgetTotals {
 	left: number;
 }
 
+/** What the lines do on the bank: unpaid upkeep and depreciation stay out. */
 export function budgetTotals(lines: Line[], rules: CategoryRule[]): BudgetTotals {
-	const sum: Record<Role, number> = { income: 0, expense: 0, savings: 0, living: 0 };
-	for (const line of lines) sum[roleOf(line.category, rules)] += line.cents;
-	const free = sum.income - sum.expense - sum.savings;
-	return { income: sum.income, expenses: sum.expense, savings: sum.savings, living: sum.living, free, left: free - sum.living };
+	const sum: Record<Step, number> = { income: 0, fixed: 0, living: 0, later: 0, saving: 0, reserve: 0 };
+	for (const line of lines) sum[stepOf(line, rules)] += line.cents;
+	const expenses = sum.fixed + sum.later;
+	const free = sum.income - expenses - sum.saving;
+	return { income: sum.income, expenses, savings: sum.saving, living: sum.living, free, left: free - sum.living };
 }
 
 export interface BalanceTotals {
@@ -1114,14 +1319,9 @@ export function netWorthEstimate(snapshots: Snapshot[], series: BalanceSeries[])
 	const first = trends.map((t) => t.points[0].date).sort()[0];
 	const last = trends.map((t) => t.points[t.points.length - 1].date).sort().pop() ?? first;
 	const out: EstimatePoint[] = [];
-	const shift = (month: string, by: number) => {
-		const [y, m] = month.split("-").map(Number);
-		const d = new Date(Date.UTC(y, m - 1 + by, 1));
-		return `${String(d.getUTCFullYear()).padStart(4, "0")}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-	};
-	for (let month = first.slice(0, 7); month <= last.slice(0, 7) && out.length < 1200; month = shift(month, 1)) {
+	for (let month = first.slice(0, 7); month <= last.slice(0, 7) && out.length < 1200; month = shiftMonth(month, 1)) {
 		const end = lastDay(month);
-		const oldest = shift(month, -ESTIMATE_MONTHS);
+		const oldest = shiftMonth(month, -ESTIMATE_MONTHS);
 		let whole: Snapshot | null = null;
 		for (const s of complete) if (s.at <= end) whole = s;
 		const point: EstimatePoint = { date: end, assets: 0, debts: 0, net: 0, positions: 0 };
@@ -1156,6 +1356,13 @@ export function netWorthEstimate(snapshots: Snapshot[], series: BalanceSeries[])
 	return out;
 }
 
+/** The snapshot that counts today, else the first one ahead; `snapshots` in time order and not empty. */
+export function currentOf(snapshots: Snapshot[], today: string): Snapshot {
+	const at = snapshots[0].kind === "budget" ? today.slice(0, 7) : today;
+	const past = snapshots.filter((s) => s.at <= at);
+	return past.length ? past[past.length - 1] : snapshots[0];
+}
+
 // --- New snapshots ---
 
 /** The lines of a copy: same keys, labels and amounts, without cells of unknown columns shifting. */
@@ -1165,11 +1372,7 @@ export function copyLines(lines: Line[]): Line[] {
 
 /** A complete table for a new note. */
 export function newTable(kind: Kind, lines: Line[]): string {
-	return renderTable(
-		COLUMNS[kind].map((c) => c.header),
-		COLUMNS[kind].map((c) => c.field),
-		lines.map((l) => ({ ...l, cells: [], source: undefined })),
-	).join("\n");
+	return renderTable(kind, lines).join("\n");
 }
 
 /** `2026-12` → `December 2026`; a date → `31 December 2026`. */

@@ -12,11 +12,13 @@ npm ci
 | File | Holds |
 | --- | --- |
 | `src/model.ts` | The rules, free of Obsidian: reading and writing the table, amounts, totals, series and differences. |
+| `src/flows.ts` | The three perspectives, free of Obsidian: what a line does to liquidity, costs and wealth, per month and per year, and what is missing or out of date. |
 | `src/events.ts` | Paths and headers of new snapshot notes, as Bubble Vault events. |
 | `src/config.ts` | Settings and their defaults. |
 | `src/main.ts` | The plugin: the index of snapshots, watching the vault, and the queue every write goes through. |
+| `src/overview.ts` | The overview: start, year, month and the way down to one line. |
 | `src/view.ts`, `src/charts.ts`, `src/modals.ts`, `src/settings.ts` | The cockpit, its charts, the dialogs and the settings tab. |
-| `test/` | Tests of the three rule files, with an invented household. |
+| `test/` | Tests of the rule files, with an invented household. |
 
 Amounts are whole cents in code and plain numbers such as `1911.97` in a note. The table in a note is the truth; the totals in its properties are derived from it.
 

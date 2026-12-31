@@ -7,9 +7,11 @@ import {
 	exactTable,
 	isMonth,
 	isDate,
+	linesIn,
 	parseAmount,
 	roleOf,
 	slug,
+	stepOf,
 	text,
 	titleOf,
 	type CategoryRule,
@@ -196,7 +198,8 @@ export interface BudgetActual {
  */
 export function budgetActual(month: BankMonth, snapshots: Snapshot[], rules: CategoryRule[]): BudgetActual {
 	const budget = month.period ? budgetFor(snapshots, month.period) : null;
-	const planned = budget?.lines ?? [];
+	// Upkeep and depreciation that were not paid never reach the bank.
+	const planned = budget ? linesIn(budget, month.period).filter((l) => stepOf(l, rules) !== "reserve") : [];
 	const byKey = new Map(planned.map((l) => [l.key, l]));
 	// Where each actual line is booked: its budget line's category when its key is known, else its own.
 	const booked = month.lines.map((line) => ({ line, category: (line.key ? byKey.get(line.key)?.category : undefined) ?? line.category }));

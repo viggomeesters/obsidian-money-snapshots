@@ -261,7 +261,7 @@ test("writeLines keeps rows and cells it does not change", () => {
 	const note = "# T\n\n|Line|Type|Amount|ID|Key|\n|:--|:-:|--:|--|--|\n| Rent | fixed | 1.250,00 | NL12 INGB | rent |\n|  | subtotal | 500 |\n| Gym | flex | tbd | X 1 | gym | extra |\n| Car | flex | 10 |  | car |\n\nAfter\n";
 	const { lines } = parseLines(note);
 	assert.equal(lines.length, 3);
-	assert.equal(writeLines(note, "budget", lines), note.replace("|Line|Type|Amount|ID|Key|\n|:--|:-:|--:|--|--|", "| Line | Type | Amount | ID | Key | Category | Note |\n| :-- | :-: | --: | -- | -- | --- | --- |").replace("| NL12 INGB | rent |\n", "| NL12 INGB | rent |  |  |\n").replace("| X 1 | gym | extra |", "| X 1 | gym |  |  |").replace("|  | car |", "|  | car |  |  |"));
+	assert.equal(writeLines(note, "budget", lines), note.replace("|Line|Type|Amount|ID|Key|\n|:--|:-:|--:|--|--|", "| Line | Type | Amount | ID | Key | Category | Note |\n| :-- | :-: | --: | -- | -- | --- | --- |").replace("| NL12 INGB | rent |\n", "| NL12 INGB | rent |  |  |\n").replace("| X 1 | gym | extra |", "| X 1 | gym |  |  | extra |").replace("|  | car |", "|  | car |  |  |"));
 	const full = "| Line | Category | Amount | Note | Key |\n|:--|--|--:|--|--|\n|Rent|Housing|1.250,00||rent|\n| | subtotal | 500 |\n| Gym | Fun | tbd |  | gym | extra |\n| Car | Fun | 10 |  | car |\n";
 	const read = parseLines(full).lines;
 	assert.equal(writeLines(full, "budget", read), full);

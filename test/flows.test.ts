@@ -1,0 +1,218 @@
+// Every amount and name here is invented.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { budgetActual, toBankMonth } from "../src/bank.ts";
+import { checkState, effectsOf, flowOf, labelGaps, monthFlow, needsSplit, sourceParts, yearFlow, yearsOf, type Flow } from "../src/flows.ts";
+import { budgetTotals, DEFAULT_CATEGORIES, linesIn, newTable, parseLines, priorLines, repaymentOf, stepOf, toSnapshot, totalProperties, writeLines, type Line, type Snapshot } from "../src/model.ts";
+
+const RULES = DEFAULT_CATEGORIES;
+const line = (key: string, category: string, cents: number, extra: Partial<Line> = {}): Line => ({ key, label: key, category, type: "asset", owner: "", cents, note: "", cells: [], ...extra });
+const snap = (at: string, lines: Line[], extra: Partial<Snapshot> = {}): Snapshot => ({ path: `${at}.md`, kind: "budget", name: at, at, status: "actual", partial: false, lines, problems: [], ...extra });
+
+const HOUSEHOLD = [
+	line("salary", "Income", 500000),
+	line("mortgage", "Housing", 120000, { sort: "Mortgage", leeway: "fixed", interest: 70000, repayment: 50000 }),
+	line("streaming", "Subscriptions", 2000, { leeway: "cancellable" }),
+	line("groceries", "Living", 80000, { leeway: "target" }),
+	line("clothes", "Children", 10000, { leeway: "deferrable" }),
+	line("fund", "Savings", 25000),
+	line("extra-repayment", "Debts", 15000, { leeway: "wealth" }),
+	line("upkeep-home", "Housing", 20000, { sort: "Upkeep" }),
+	line("wear-car", "Transport", 15000, { sort: "Afschrijving" }),
+];
+
+/** Every way the three perspectives have to agree. */
+function reconciles(flow: Flow): void {
+	assert.equal(flow.free, flow.income - flow.fixed - flow.living - flow.later - flow.saving);
+	assert.equal(flow.toWealth, flow.free + flow.repayment + flow.saving);
+	assert.equal(flow.costs, flow.costFixed + flow.costLiving + flow.costLater + flow.costReserve);
+	// What the month earns beyond its costs is what it adds to wealth, less the wear nobody paid for.
+	assert.equal(flow.income - flow.costs, flow.toWealth - flow.reserve);
+}
+
+test("a month in steps: after fixed costs, after living, free", () => {
+	const flow = flowOf(effectsOf(HOUSEHOLD, RULES));
+	assert.equal(flow.fixed, 122000);
+	assert.equal(flow.afterFixed, 378000);
+	assert.equal(flow.afterLiving, 298000);
+	assert.equal(flow.later, 10000);
+	assert.equal(flow.saving, 40000);
+	assert.equal(flow.free, 248000);
+	assert.equal(flow.repayment, 50000);
+	assert.equal(flow.toWealth, 338000);
+	// 700 interest, 20 streaming, 800 groceries, 100 clothes, 200 upkeep and 150 wear; no repayment, no savings.
+	assert.equal(flow.costs, 197000);
+	reconciles(flow);
+	// The totals in the note tell the same story.
+	const totals = budgetTotals(HOUSEHOLD, RULES);
+	assert.equal(totals.left, flow.free);
+	assert.equal(totals.free, flow.free + flow.living);
+	assert.equal(totalProperties("budget", HOUSEHOLD, RULES).expenses, 1320);
+});
+
+test("upkeep reaches the bank once paid and never counts twice", () => {
+	const boiler = line("boiler", "Housing", 90000, { sort: "onderhoud", paid: true, once: true });
+	// With an amount set aside, that is the cost and the payment only leaves the bank.
+	const both = flowOf(effectsOf([...HOUSEHOLD, boiler], RULES));
+	assert.equal(both.costs, 197000);
+	assert.equal(both.free, 248000 - 90000);
+	assert.equal(both.reserve, 35000 - 90000);
+	reconciles(both);
+	// Without one, the payment is the cost.
+	const alone = flowOf(effectsOf([line("salary", "Income", 500000), boiler], RULES));
+	assert.deepEqual([alone.costs, alone.free, alone.reserve], [90000, 410000, 0]);
+	reconciles(alone);
+	// Wear set aside says nothing about upkeep.
+	const wear = flowOf(effectsOf([boiler, line("wear", "Transport", 100, { sort: "depreciation" })], RULES));
+	assert.equal(wear.costs, 90100);
+	reconciles(wear);
+});
+
+test("a one-off counts only in the first month of its snapshot", () => {
+	const feb = snap("2027-02", [line("salary", "Income", 300000), line("bonus", "Income", 200000, { once: true }), line("rent", "Housing", 100000)]);
+	const all = [snap("2027-01", [line("salary", "Income", 300000), line("rent", "Housing", 100000)]), feb];
+	const month = (m: string) => monthFlow(all, m, RULES);
+	assert.deepEqual(["2027-01", "2027-02", "2027-03"].map((m) => month(m)?.income), [300000, 500000, 300000]);
+	assert.equal(month("2027-02")?.oneOff, 200000);
+	assert.equal(month("2026-12"), null);
+	assert.deepEqual(linesIn(feb, "2027-04").map((l) => l.key), ["salary", "rent"]);
+	// Next to the bank, a later month does not expect the bonus either, nor upkeep that was not paid.
+	const bank = toBankMonth("b.md", { finance: "bank", period: "2027-03" }, "| Line | Category | Amount | Note | Key |\n| --- | --- | --- | --- | --- |\n| Pay | Income | 3000 | | salary |\n");
+	assert.ok(bank);
+	const upkeep = snap("2027-02", [...feb.lines, line("upkeep", "Housing", 5000, { sort: "upkeep" })]);
+	assert.deepEqual(budgetActual(bank, [upkeep], RULES).rows.flatMap((r) => r.keys.map((k) => k.key)), ["salary", "rent"]);
+});
+
+test("the year is the sum of its months", () => {
+	const jan = snap("2027-01", HOUSEHOLD);
+	const mar = snap("2027-03", [...HOUSEHOLD, line("bonus", "Income", 200000, { once: true }), line("double-rent", "Housing", 400000)]);
+	const year = yearFlow([jan, mar], "2027", RULES);
+	assert.equal(year.counted, 12);
+	const flows = year.months.map((m) => m.flow);
+	for (const key of Object.keys(year.sum) as (keyof Flow)[]) assert.equal(year.sum[key], flows.reduce((t, f) => t + (f?.[key] ?? 0), 0), key);
+	assert.equal(year.sum.income, 12 * 500000 + 200000);
+	assert.equal(year.sum.afterLiving, 2 * 298000 + 200000 + 10 * (298000 - 400000));
+	reconciles(year.sum);
+	for (const flow of flows) if (flow) reconciles(flow);
+	// Months without a snapshot are left out, not counted as nothing spent.
+	const before = yearFlow([snap("2026-11", HOUSEHOLD)], "2026", RULES);
+	assert.equal(before.counted, 2);
+	assert.equal(before.sum.free, 2 * 248000);
+	assert.equal(before.months[0].flow, null);
+	assert.deepEqual(yearsOf([snap("2025-11", []), jan], "2026-05-01"), ["2025", "2026", "2027"]);
+	assert.deepEqual(yearsOf([], "2026-05-01"), []);
+});
+
+test("an old note reads as before, counts as before and is not rewritten", () => {
+	const old = "---\nfinance: budget\nperiod: 2026-12\n---\n# December\n\n| Line | Category | Amount | Note | Key |\n| --- | --- | ---: | --- | --- |\n| Salary | Income | 3200.00 |  | salary |\n| Rent | Housing | 1250.00 |  | rent |\n| Fund | Savings | 300.00 |  | fund |\n| Food | Living | 800 |  | food |\n";
+	const read = toSnapshot("d.md", { finance: "budget", period: "2026-12" }, old);
+	assert.ok(read);
+	assert.deepEqual(read.problems, []);
+	assert.equal(writeLines(old, "budget", read.lines), old);
+	const flow = flowOf(effectsOf(read.lines, RULES));
+	assert.deepEqual([flow.afterFixed, flow.afterLiving, flow.free, flow.costs], [195000, 115000, 85000, 205000]);
+	reconciles(flow);
+	// What is missing can be counted, so it can be shown. Income and savings need no leeway.
+	assert.deepEqual(labelGaps(read.lines, RULES, "2026-12-31"), { lines: 4, leeway: 2, source: 4, unchecked: 4, stale: 0, split: 0 });
+	// Changing an amount adds no columns; the first label adds only its own.
+	assert.equal(writeLines(old, "budget", read.lines.map((l) => (l.key === "rent" ? { ...l, cents: 130000 } : l))), old.replace("1250.00", "1300.00"));
+	const labelled = writeLines(old, "budget", read.lines.map((l) => (l.key === "rent" ? { ...l, leeway: "fixed" as const } : l)));
+	assert.ok(labelled.includes("| Line | Category | Amount | Note | Key | Leeway |\n"));
+	assert.ok(labelled.includes("| Rent | Housing | 1250.00 |  | rent | fixed |\n"));
+	assert.equal(parseLines(labelled, "budget").lines.find((l) => l.key === "rent")?.leeway, "fixed");
+});
+
+const LABELLED = `| Post | Rubriek | Bedrag | Soort | Speelruimte | Bron | Gecontroleerd | Eenmalig | Betaald | Rente | Aflossing | Key |
+| --- | --- | ---: | --- | --- | --- | --- | --- | --- | ---: | ---: | --- |
+| Hypotheek | Housing | 1.000,00 | Hypotheek | ligt vast | [[offerte]] | 31-12-2026 |  |  | 600 |  | hypotheek |
+| Bonus | Income | 500 | Bonus |  | brief |  | ja | nee |  |  | bonus |
+| Bank | Living | 40 | spullen | misschien | | gisteren | | | | | bank |
+| Lening | Debts | 100 | Loan | vast | | | | | 80 | 90 | lening |
+`;
+
+test("labels read in Dutch or English and keep the words of the note", () => {
+	const { lines, problems } = parseLines(LABELLED, "budget");
+	const [mortgage, bonus, sofa, loan] = lines;
+	assert.deepEqual([mortgage.sort, mortgage.leeway, mortgage.origin, mortgage.checked, mortgage.once, mortgage.interest, mortgage.repayment], ["Hypotheek", "fixed", "[[offerte]]", "2026-12-31", false, 60000, null]);
+	assert.equal(repaymentOf(mortgage), 40000);
+	assert.deepEqual([bonus.once, bonus.paid], [true, false]);
+	assert.deepEqual([sofa.leeway, sofa.checked], [null, ""]);
+	// Parts larger than the whole: said, and counted as a cost.
+	assert.equal(repaymentOf(loan), 0);
+	assert.equal(problems.length, 3);
+	const out = writeLines(LABELLED, "budget", lines.map((l) => (l.key === "bank" ? { ...l, cents: 5000 } : l)));
+	for (const kept of ["| 1.000,00 | Hypotheek | ligt vast | [[offerte]] | 31-12-2026 |", "| ja | nee |", "| misschien |", "| gisteren |", "| 50.00 |"]) assert.ok(out.includes(kept), kept);
+	// A copy into a new note keeps every label that was understood.
+	const copy = parseLines(newTable("budget", lines), "budget").lines;
+	assert.deepEqual(copy.map((l) => [l.sort, l.leeway, l.origin, l.checked, l.once, l.interest]), lines.map((l) => [l.sort, l.leeway, l.origin, l.checked, l.once, l.interest]));
+});
+
+test("the category decides what a line is, the leeway refines it", () => {
+	const step = (category: string, extra: Partial<Line> = {}) => stepOf(line("x", category, 1, extra), RULES);
+	assert.equal(step("Housing"), "fixed");
+	assert.equal(step("Housing", { leeway: "target" }), "living");
+	assert.equal(step("Living", { leeway: "cancellable" }), "living");
+	assert.equal(step("Living", { leeway: "deferrable" }), "later");
+	assert.equal(step("Debts", { leeway: "wealth" }), "saving");
+	assert.equal(step("Income", { leeway: "wealth", sort: "upkeep" }), "income");
+	assert.equal(step("Savings", { sort: "upkeep" }), "saving");
+	// Taking money from savings is a negative deposit: more to spend, less wealth, no income.
+	const flow = flowOf(effectsOf([line("from-savings", "Savings", -30000), line("rent", "Housing", 30000)], RULES));
+	assert.deepEqual([flow.income, flow.free, flow.toWealth, flow.costs], [0, 0, -30000, 30000]);
+	reconciles(flow);
+});
+
+test("an amount is up to date for half a year", () => {
+	const state = (checked: string, today: string) => checkState(line("x", "Housing", 1, { checked }), today);
+	assert.equal(state("2026-06-30", "2026-12-31"), "current");
+	assert.equal(state("2026-06-29", "2026-12-31"), "stale");
+	assert.equal(state("2026-02-28", "2026-08-31"), "current");
+	assert.equal(state("", "2026-12-31"), "unchecked");
+	assert.equal(state("2027-01-01", "2026-12-31"), "unchecked");
+});
+
+test("a source shows its notes and web addresses as links", () => {
+	assert.deepEqual(sourceParts("Letter [[dossiers/bank/offer|the offer]] and https://example.org/x, page 2"), [
+		{ text: "Letter " },
+		{ text: "the offer", note: "dossiers/bank/offer" },
+		{ text: " and " },
+		{ text: "example.org/x", url: "https://example.org/x" },
+		{ text: ", page 2" },
+	]);
+	assert.deepEqual(sourceParts("[[a/b]]"), [{ text: "b", note: "a/b" }]);
+	assert.deepEqual(sourceParts(""), []);
+});
+
+test("a split payment keeps its interest as a cost, whatever its leeway or category", () => {
+	for (const extra of [{ leeway: "wealth" as const }, {}]) {
+		const flow = flowOf(effectsOf([line("mortgage", extra.leeway ? "Housing" : "Savings", 124000, { sort: "Mortgage", interest: 72000, repayment: 52000, ...extra })], RULES));
+		assert.deepEqual([flow.costs, flow.repayment, flow.saving], [72000, 52000, 0]);
+		reconciles(flow);
+	}
+	// An own column with the rate of a savings account changes nothing.
+	assert.equal(stepOf(line("buffer", "Savings", 25000, { interest: 250 }), RULES), "saving");
+	// A payment that is all repayment builds wealth.
+	assert.equal(stepOf(line("extra", "Debts", 5000, { sort: "Loan", leeway: "wealth", repayment: 5000 }), RULES), "saving");
+	assert.equal(needsSplit(line("loan", "Debts", 5000, { sort: "Loan" }), RULES), true);
+	assert.equal(needsSplit(line("received", "Income", 5000, { sort: "Loan" }), RULES), false);
+});
+
+test("nothing set aside leaves a payment for upkeep a cost", () => {
+	const flow = flowOf(effectsOf([line("aside", "Housing", 0, { sort: "Upkeep" }), line("roof", "Housing", 90000, { sort: "Upkeep", paid: true })], RULES));
+	assert.deepEqual([flow.costs, flow.reserve], [90000, 0]);
+	reconciles(flow);
+});
+
+test("a one-off counts in a comparison only with the month right after it", () => {
+	const january = snap("2027-01", [line("salary", "Income", 300000), line("bonus", "Income", 200000, { once: true })]);
+	const income = (at: string) => budgetTotals(priorLines(january, snap(at, [])), RULES).income;
+	assert.deepEqual([income("2027-01"), income("2027-02"), income("2027-03")], [500000, 500000, 300000]);
+});
+
+test("a new column leaves cells past the last header where they are", () => {
+	const text = "| Line | Category | Amount | Note | Key |\n| --- | --- | ---: | --- | --- |\n| Rent | Housing | 1000.00 |  | rent | extra | more |\n| Gym | Health | 20.00 |  | gym |\n";
+	const { lines } = parseLines(text, "budget");
+	const written = writeLines(text, "budget", lines.map((l) => (l.key === "gym" ? { ...l, leeway: "cancellable" as const } : l)));
+	assert.match(written, /\| rent \| {2}\| extra \| more \|/);
+	assert.equal(parseLines(written, "budget").lines[0].leeway ?? "", "");
+});
