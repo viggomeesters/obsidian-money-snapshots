@@ -21,6 +21,7 @@ import {
 	parseKind,
 	positionTrends,
 	previousOf,
+	priorLines,
 	netWorthEstimate,
 	ESTIMATE_MONTHS,
 	timeline,
@@ -54,6 +55,9 @@ const TYPE_LABEL: Record<PositionType, string> = { asset: "Assets", debt: "Debts
 
 /** How many snapshots stand side by side. */
 const COMPARE = 6;
+
+/** What a button is called for a screen reader. */
+const nameOf = (button: HTMLElement): string => button.getAttribute("aria-label") ?? button.textContent ?? "";
 
 interface State {
 	/** True while the overview is open: liquidity, costs and wealth, down to one line. */
@@ -125,9 +129,18 @@ export class Cockpit {
 
 	/** Another place in the overview: from its top, with the title focused so a keyboard or screen reader follows. */
 	private go(nav: Nav): void {
+		const stepping = /^(Previous|Next) /.test(this.heldButton() ?? "");
 		this.set({ nav });
 		this.root.scrollTop = 0;
+		// Stepping through months or years keeps the button, which the redraw gave its focus back.
+		if (stepping && this.heldButton()) return;
 		this.root.querySelector<HTMLElement>(".fm-over-title")?.focus({ preventScroll: true });
+	}
+
+	/** The name of the overview button that has the focus. */
+	private heldButton(): string | null {
+		const active = this.root.querySelector<HTMLElement>(".fm-overview button:focus");
+		return active ? nameOf(active) : null;
 	}
 
 	/** True while the old screen is removed: a field that loses focus then is not saved. */
@@ -138,6 +151,7 @@ export class Cockpit {
 		// An amount being typed survives a redraw: its field, text and cursor come back.
 		const active = root.querySelector<HTMLInputElement>("input[data-focus]:focus");
 		const typing = active ? { id: active.dataset.focus, value: active.value, start: active.selectionStart, end: active.selectionEnd } : null;
+		const held = this.heldButton();
 		const scroll = root.scrollTop;
 		this.drawing = true;
 		root.empty();
@@ -155,6 +169,11 @@ export class Cockpit {
 		else if (this.state.kind === "budget") this.budgetDashboard(body, snapshots);
 		else this.balanceDashboard(body, snapshots);
 		root.scrollTop = scroll;
+		if (held !== null) {
+			// The same button, or the title when it is gone: a keyboard never starts over at the top of the app.
+			const same = [...root.querySelectorAll<HTMLButtonElement>(".fm-overview button")].find((b) => nameOf(b) === held && !b.disabled);
+			(same ?? root.querySelector<HTMLElement>(".fm-over-title"))?.focus({ preventScroll: true });
+		}
 		if (typing) {
 			const input = [...root.querySelectorAll<HTMLInputElement>("input[data-focus]")].find((i) => i.dataset.focus === typing.id);
 			if (input) {
@@ -311,7 +330,7 @@ export class Cockpit {
 		const now = effectiveBudget(snapshots, month) ?? snapshots[0];
 		const before = previousOf(now, snapshots);
 		const totals = budgetTotals(linesIn(now, month > now.at ? month : now.at), rules);
-		const old = before ? budgetTotals(before.lines, rules) : null;
+		const old = before ? budgetTotals(priorLines(before, now), rules) : null;
 
 		const head = this.section(body, now.at <= month ? "This month" : "Coming up", this.nameAndTime(now, `from ${atLabel(now.at, this.plugin.locale)}`));
 		this.badge(head.querySelector(".fm-section-head") ?? head, now);
@@ -866,6 +885,8 @@ export class Cockpit {
 			total("Fixed costs", totals.map((t) => t.expenses), "down");
 			total("Savings", totals.map((t) => t.savings), "up");
 			total("Free for living", totals.map((t) => t.free), "up");
+			const unpaid = snapshots.map((s) => s.lines.reduce((sum, l) => (stepOf(l, rules) === "reserve" ? sum + l.cents : sum), 0));
+			if (unpaid.some((cents) => cents)) total("Upkeep and depreciation, not paid", unpaid, "down");
 			const categories = categoryOrder(rows.map((r) => r.category), rules);
 			if (rows.some((r) => !r.category)) categories.push("");
 			for (const category of categories) {
@@ -996,7 +1017,7 @@ export class Cockpit {
 		const cards = panel.createDiv({ cls: "fm-cards is-compact" });
 		if (kind === "budget") {
 			const t = budgetTotals(selected.lines, rules);
-			const o = before && whole ? budgetTotals(before.lines, rules) : null;
+			const o = before && whole ? budgetTotals(priorLines(before, selected), rules) : null;
 			this.card(cards, "Income", t.income, o ? t.income - o.income : null, "up");
 			this.card(cards, "Fixed costs", t.expenses, o ? t.expenses - o.expenses : null, "down");
 			this.card(cards, "Savings", t.savings, o ? t.savings - o.savings : null, "up");
@@ -1010,7 +1031,7 @@ export class Cockpit {
 		}
 		if (before) panel.createDiv({ cls: "fm-muted fm-versus", text: `Changes are compared with ${before.name}.` });
 
-		const old = new Map((before?.lines ?? []).map((l) => [l.key, l]));
+		const old = new Map((before ? priorLines(before, selected) : []).map((l) => [l.key, l]));
 		const lines = panel.createDiv({ cls: "fm-lines" });
 		const groupEl = (label: string, sub: string, cents: number, preset: { category?: string; type?: PositionType }, items: Line[], sense: Sense, colour?: string) => {
 			const group = lines.createDiv({ cls: "fm-group" });

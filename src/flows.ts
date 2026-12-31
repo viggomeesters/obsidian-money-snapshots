@@ -22,7 +22,7 @@ export interface Effect {
  * reserve is the cost and the payment only moves money, so nothing counts twice.
  */
 export function effectsOf(lines: Line[], rules: CategoryRule[]): Effect[] {
-	const reserved = new Set(lines.filter((l) => stepOf(l, rules) === "reserve").map((l) => wearOf(l)));
+	const reserved = new Set(lines.filter((l) => l.cents > 0 && stepOf(l, rules) === "reserve").map((l) => wearOf(l)));
 	return lines.map((line) => {
 		const step = stepOf(line, rules);
 		const cents = line.cents;
@@ -172,8 +172,8 @@ export function needsLeeway(line: Line, rules: CategoryRule[]): boolean {
 	return !line.leeway && role !== "income" && role !== "savings";
 }
 
-export function needsSplit(line: Line): boolean {
-	return isLoan(line) && !isSplit(line) && line.leeway !== "wealth";
+export function needsSplit(line: Line, rules: CategoryRule[]): boolean {
+	return isLoan(line) && !isSplit(line) && !["income", "saving"].includes(stepOf(line, rules));
 }
 
 export function labelGaps(lines: Line[], rules: CategoryRule[], today: string): LabelGaps {
@@ -184,7 +184,7 @@ export function labelGaps(lines: Line[], rules: CategoryRule[], today: string): 
 		source: count((l) => !l.origin),
 		unchecked: count((l) => checkState(l, today) === "unchecked"),
 		stale: count((l) => checkState(l, today) === "stale"),
-		split: count(needsSplit),
+		split: count((l) => needsSplit(l, rules)),
 	};
 }
 

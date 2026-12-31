@@ -99,7 +99,7 @@ export class NewSnapshotModal extends Modal {
 			const count = (n: number) => `${n} ${n === 1 ? "line" : "lines"}`;
 			new Setting(contentEl)
 				.setName(`Start with the lines of ${from.name}`)
-				.setDesc(`${count(linesIn(from, nextMonth(from.at)).length)}. You then change only what differs.${from.lines.some((l) => l.once) ? " One-off lines stay behind." : ""}`)
+				.setDesc(`${count(linesIn(from, nextMonth(from.at)).length)}. You then change only what differs.${from.lines.some((l) => l.once) ? " One-off lines stay behind in another month." : ""}`)
 				.addToggle((toggle) => toggle.setValue(this.copy).onChange((value) => (this.copy = value)));
 		}
 		new Setting(contentEl).addButton((button) =>

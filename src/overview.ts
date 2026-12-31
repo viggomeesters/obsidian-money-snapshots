@@ -1,7 +1,7 @@
 import { setIcon, type App } from "obsidian";
 import { CHECK_MONTHS, checkState, labelGaps, monthFlow, needsLeeway, needsSplit, sourceParts, yearFlow, yearsOf, type Effect, type Flow, type MonthFlow } from "./flows.ts";
 import { LineModal } from "./modals.ts";
-import { atLabel, balanceTotals, byCategory, categoryOrder, currentOf, dateKey, isMonth, isSplit, LEEWAY_LABEL, repaymentOf, shiftMonth, timeline, wearOf, type Kind, type Line, type PositionType, type Snapshot, type Step } from "./model.ts";
+import { atLabel, balanceTotals, byCategory, categoryOrder, currentOf, dateKey, isMonth, isSplit, LEEWAY_LABEL, repaymentOf, splitFits, shiftMonth, timeline, wearOf, type Kind, type Line, type PositionType, type Snapshot, type Step } from "./model.ts";
 import type MoneySnapshots from "./main.ts";
 
 /** The three ways to look at the same money. */
@@ -87,7 +87,7 @@ export class Overview {
 	constructor(
 		private readonly app: App,
 		private readonly plugin: MoneySnapshots,
-		private readonly nav: Nav,
+		private nav: Nav,
 		private readonly go: (nav: Nav) => void,
 		private readonly openTab: (kind: Kind) => void,
 	) {
@@ -95,7 +95,27 @@ export class Overview {
 		this.balances = timeline(plugin.snapshots("balance")).filter((s) => s.at);
 	}
 
+	/** An edit can move a line to another step or category: the way down then follows the line. */
+	private follow(): void {
+		const { lens, month, step, category, line: key } = this.nav;
+		if (key === null || !lens) return;
+		const here = (c: string) => c.toLowerCase() === (category ?? "").toLowerCase();
+		if (lens === "wealth") {
+			const lines = this.balances.length ? currentOf(this.balances, this.today).lines.filter((l) => l.key === key) : [];
+			if (lines.length && !lines.some((l) => l.type === step && here(l.category))) this.nav = { ...this.nav, step: lines[0].type, category: lines[0].category };
+			return;
+		}
+		const effects = (month ? monthFlow(this.budgets, month, this.rules)?.effects ?? [] : []).filter((e) => e.line.key === key);
+		const shown = (e: Effect) => lens === "liquidity" || e.cost !== 0 || e.line.cents === 0;
+		if (!effects.length || effects.some((e) => e.step === step && here(e.line.category) && shown(e))) return;
+		const to = effects[0];
+		// Not every step has a place in both perspectives.
+		const other = lens === "costs" ? "liquidity" : "costs";
+		this.nav = { ...this.nav, lens: LENS_STEPS[lens].includes(to.step) && shown(to) ? lens : other, step: to.step, category: to.line.category };
+	}
+
 	render(body: HTMLElement): void {
+		this.follow();
 		const el = body.createDiv({ cls: ["fm-overview", this.nav.lens ? `is-${this.nav.lens}` : ""] });
 		const nav = this.nav;
 		if (!nav.lens) this.start(el);
@@ -193,6 +213,7 @@ export class Overview {
 		const month = this.today.slice(0, 7);
 		// Before the first snapshot there is no month to show yet: the first one ahead stands in.
 		const flow = monthFlow(this.budgets, month, this.rules) ?? (this.budgets.length ? monthFlow(this.budgets, currentOf(this.budgets, this.today).at, this.rules) : null);
+		el.createEl("h2", { cls: "fm-over-title is-hidden", text: "Overview", attr: { tabindex: "-1" } });
 		const grid = el.createDiv({ cls: "fm-blocks is-start" });
 		const year = flow ? yearFlow(this.budgets, flow.month.slice(0, 4), this.rules) : null;
 		const at = flow ? atLabel(flow.month, this.plugin.locale) : "";
@@ -247,10 +268,12 @@ export class Overview {
 			tile("After living", data.sum.afterLiving, true);
 			tile("Free", data.sum.free);
 			const short = known.filter((f) => f.afterLiving < 0);
-			if (short.length) {
+			const names = (flows: MonthFlow[]) => flows.map((f) => this.monthName(f.month)).join(", ");
+			const below = known.filter((f) => f.afterLiving >= 0 && f.free < 0);
+			if (short.length || below.length) {
 				const warning = el.createDiv({ cls: "fm-short-note" });
 				setIcon(warning.createSpan({ cls: "fm-check-icon" }), "triangle-alert");
-				warning.createSpan({ text: `Short after living in ${short.map((f) => this.monthName(f.month)).join(", ")}.` });
+				warning.createSpan({ text: [short.length ? `Short after living in ${names(short)}.` : "", below.length ? `Free is below zero in ${names(below)}.` : ""].filter(Boolean).join(" ") });
 			}
 		} else {
 			tile("Costs", data.sum.costs, true);
@@ -277,6 +300,7 @@ export class Overview {
 				run: () => this.to({ year, month }),
 			});
 			if (lens === "liquidity" && flow.afterFixed < 0) block.addClass("is-short-fixed");
+			if (lens === "liquidity" && !short && flow.free < 0) block.createSpan({ cls: "fm-block-sub fm-negative", text: `${this.money(flow.free, true)} free` });
 			if (now) block.querySelector(".fm-block-head")?.createSpan({ cls: "fm-tag", text: "Now" });
 		}
 	}
@@ -345,7 +369,9 @@ export class Overview {
 		const words = row.createSpan({ cls: "fm-step-words" });
 		words.createSpan({ cls: "fm-step-label", text: STEP_INFO[step].label });
 		if (sub) words.createSpan({ cls: "fm-block-sub", text: sub });
-		row.createSpan({ cls: "fm-step-value", text: `${sign ? `${sign} ` : ""}${this.money(cents)}` });
+		// Money that goes the other way, such as taken from savings, turns the sign around.
+		const shown = sign && cents < 0 ? (sign === "+" ? "−" : "+") : sign;
+		row.createSpan({ cls: "fm-step-value", text: shown ? `${shown} ${this.money(Math.abs(cents))}` : this.money(cents) });
 		setIcon(row.createSpan({ cls: "fm-step-go", attr: { "aria-hidden": "true" } }), "chevron-right");
 		row.addEventListener("click", () => this.to({ step }));
 	}
@@ -405,7 +431,7 @@ export class Overview {
 		const found = key === null ? undefined : group?.lines.find((l) => l.key === key);
 		if (key !== null) {
 			this.head(el, found?.label ?? "No longer here", month);
-			if (!found) return this.nothing(el, "This line is no longer in the snapshot.");
+			if (!found) return this.nothing(el, flow.snapshot.lines.some((l) => l.key === key) ? `This one-off line counts only in ${atLabel(flow.snapshot.at, this.plugin.locale)}.` : "This line is no longer in the snapshot.");
 			return this.detail(el, flow.snapshot, found, byLine.get(found) ?? null);
 		}
 		this.head(el, category || "No category", `${this.money(group?.cents ?? 0)} · ${month}`);
@@ -428,7 +454,7 @@ export class Overview {
 			if (line.leeway) tag(LEEWAY_LABEL[line.leeway]);
 			else if (needsLeeway(line, this.rules)) tag("No leeway label", "is-missing");
 			if (line.once) tag("One-off");
-			if (needsSplit(line)) tag("Not split", "is-missing");
+			if (needsSplit(line, this.rules)) tag("Not split", "is-missing");
 		}
 		if (!line.origin) tag("No source", "is-missing");
 		const state = checkState(line, this.today);
@@ -462,11 +488,12 @@ export class Overview {
 			fact("Category", line.category);
 			fact("Type", line.sort ?? "");
 			if (line.leeway || needsLeeway(line, this.rules)) fact("Leeway", line.leeway ? LEEWAY_LABEL[line.leeway] : "", "No label");
-			if (isSplit(line)) {
+			if (isSplit(line) && !splitFits(line)) fact("Interest and repayment", "", "Does not fit in the amount: the whole amount counts as a cost");
+			else if (isSplit(line)) {
 				const repaid = repaymentOf(line);
 				fact("Interest", line.interest === null || line.interest === undefined ? this.money(line.cents - repaid) : this.money(line.interest));
 				fact("Repayment", `${this.money(repaid)} · lowers your debt, no cost`);
-			} else if (needsSplit(line)) fact("Interest and repayment", "", "Not split: the whole amount counts as a cost");
+			} else if (needsSplit(line, this.rules)) fact("Interest and repayment", "", "Not split: the whole amount counts as a cost");
 			fact("Counts in", this.countsIn(line, effect));
 			fact("Repeats", line.once ? `One-off, only in ${atLabel(snapshot.at, this.plugin.locale)}` : "Every month until a next snapshot");
 		} else {

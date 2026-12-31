@@ -14,7 +14,7 @@ Click a block to go down: the year, a month, a category, one line. The path at t
 
 ![The year 2027: the sum above, and the twelve months in rows of three with one month short](images/overview-year.png)
 
-The months stand in rows of three, with the sum of the year above them. Each shows what is left after living and after fixed costs; a month that is short is red and named. A dashed block is a projection. A month in which no snapshot counts is empty and stays out of the sum. A budget snapshot counts until the next one starts, as on the *Monthly budget* tab. *Costs* shows the same year by what each month costs.
+The months stand in rows of three, with the sum of the year above them. Each shows what is left after living and after fixed costs; a month that is short is red and named, and so is one where *Free* drops below zero. A dashed block is a projection. A month in which no snapshot counts is empty and stays out of the sum. A budget snapshot counts until the next one starts, as on the *Monthly budget* tab. *Costs* shows the same year by what each month costs.
 
 ## The month
 

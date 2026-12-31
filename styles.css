@@ -1086,6 +1086,10 @@ textarea.fm-setting-area {
 	line-height: 1.35;
 }
 
+.fm-block-sub.fm-negative {
+	color: var(--color-red);
+}
+
 .fm-blocks.is-start .fm-block {
 	gap: var(--size-4-2);
 	min-height: 190px;
@@ -1428,6 +1432,16 @@ textarea.fm-setting-area {
 	.fm-over-title.fm-over-title {
 		font-size: 1.5em;
 	}
+}
+
+/* The name of the start screen, for a screen reader only */
+.fm-over-title.fm-over-title.is-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 
 /* A narrow pane: only the open tab keeps its name */

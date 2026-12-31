@@ -617,13 +617,14 @@ function cellValue(cell: string, field: Field, kind: Kind): string {
  */
 function renderRow(fields: (Field | null)[], line: Line, columns: number, kind: Kind): string {
 	const cells = fields.map((field, index) => {
-		const old = line.cells[index];
+		// A new column has no old text: what stood there is past the last header.
+		const old = index < columns ? line.cells[index] : undefined;
 		if (!field) return cleanCell(old ?? "");
 		const value = cleanCell(fieldText(line, field, kind));
 		return old !== undefined && old !== "" && cellValue(old, field, kind) === value ? old : value;
 	});
-	// Cells past the last header are kept where no new column takes their place.
-	if (fields.length === columns) cells.push(...line.cells.slice(columns));
+	// Cells past the last header stay there.
+	cells.push(...line.cells.slice(columns));
 	if (line.source !== undefined && cells.length === line.cells.length && cells.every((c, i) => c === line.cells[i])) return line.source;
 	return `| ${cells.map(escapeCell).join(" | ")} |`;
 }
@@ -903,7 +904,7 @@ export function isLoan(line: Line): boolean {
 }
 
 /** Interest and repayment, where given, lie between nothing and the whole amount, also together. */
-function splitFits(line: Line): boolean {
+export function splitFits(line: Line): boolean {
 	const parts = [line.interest ?? 0, line.repayment ?? 0];
 	return parts.every((p) => p >= 0) && parts[0] + parts[1] <= Math.max(line.cents, 0);
 }
@@ -922,7 +923,9 @@ export function repaymentOf(line: Line): number {
 export function stepOf(line: Line, rules: CategoryRule[]): Step {
 	const role = roleOf(line.category, rules);
 	if (role === "income") return "income";
-	if (role === "savings" || line.leeway === "wealth") return "saving";
+	// The interest of a split payment is a cost, also when the line is labelled as wealth.
+	const interest = isSplit(line) && splitFits(line) && repaymentOf(line) < line.cents;
+	if ((role === "savings" || line.leeway === "wealth") && !interest) return "saving";
 	if (wearOf(line) && !line.paid) return "reserve";
 	if (line.leeway === "deferrable") return "later";
 	return role === "living" || line.leeway === "target" ? "living" : "fixed";
@@ -931,6 +934,16 @@ export function stepOf(line: Line, rules: CategoryRule[]): Step {
 /** The lines of a snapshot that count in `month`: a one-off counts only in the snapshot's first month. */
 export function linesIn(snapshot: Snapshot, month: string): Line[] {
 	return month === snapshot.at ? snapshot.lines : snapshot.lines.filter((l) => !l.once);
+}
+
+/**
+ * The lines of `before` to compare `snapshot` with. A one-off counts only when
+ * both stand in the same month or in months next to each other: after that the
+ * months between them had none.
+ */
+export function priorLines(before: Snapshot, snapshot: Snapshot): Line[] {
+	const month = snapshot.at.slice(0, 7);
+	return before.at.slice(0, 7) === month ? before.lines : linesIn(before, shiftMonth(month, -1));
 }
 
 export interface BudgetTotals {

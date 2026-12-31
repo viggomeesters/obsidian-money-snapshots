@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { budgetActual, toBankMonth } from "../src/bank.ts";
-import { checkState, effectsOf, flowOf, labelGaps, monthFlow, sourceParts, yearFlow, yearsOf, type Flow } from "../src/flows.ts";
-import { budgetTotals, DEFAULT_CATEGORIES, linesIn, newTable, parseLines, repaymentOf, stepOf, toSnapshot, totalProperties, writeLines, type Line, type Snapshot } from "../src/model.ts";
+import { checkState, effectsOf, flowOf, labelGaps, monthFlow, needsSplit, sourceParts, yearFlow, yearsOf, type Flow } from "../src/flows.ts";
+import { budgetTotals, DEFAULT_CATEGORIES, linesIn, newTable, parseLines, priorLines, repaymentOf, stepOf, toSnapshot, totalProperties, writeLines, type Line, type Snapshot } from "../src/model.ts";
 
 const RULES = DEFAULT_CATEGORIES;
 const line = (key: string, category: string, cents: number, extra: Partial<Line> = {}): Line => ({ key, label: key, category, type: "asset", owner: "", cents, note: "", cells: [], ...extra });
@@ -181,4 +181,36 @@ test("a source shows its notes and web addresses as links", () => {
 	]);
 	assert.deepEqual(sourceParts("[[a/b]]"), [{ text: "b", note: "a/b" }]);
 	assert.deepEqual(sourceParts(""), []);
+});
+
+test("a split payment keeps its interest as a cost, whatever its leeway or category", () => {
+	for (const extra of [{ leeway: "wealth" as const }, {}]) {
+		const flow = flowOf(effectsOf([line("mortgage", extra.leeway ? "Housing" : "Savings", 124000, { sort: "Mortgage", interest: 72000, repayment: 52000, ...extra })], RULES));
+		assert.deepEqual([flow.costs, flow.repayment, flow.saving], [72000, 52000, 0]);
+		reconciles(flow);
+	}
+	// A payment that is all repayment builds wealth.
+	assert.equal(stepOf(line("extra", "Debts", 5000, { sort: "Loan", leeway: "wealth", repayment: 5000 }), RULES), "saving");
+	assert.equal(needsSplit(line("loan", "Debts", 5000, { sort: "Loan" }), RULES), true);
+	assert.equal(needsSplit(line("received", "Income", 5000, { sort: "Loan" }), RULES), false);
+});
+
+test("nothing set aside leaves a payment for upkeep a cost", () => {
+	const flow = flowOf(effectsOf([line("aside", "Housing", 0, { sort: "Upkeep" }), line("roof", "Housing", 90000, { sort: "Upkeep", paid: true })], RULES));
+	assert.deepEqual([flow.costs, flow.reserve], [90000, 0]);
+	reconciles(flow);
+});
+
+test("a one-off counts in a comparison only with the month right after it", () => {
+	const january = snap("2027-01", [line("salary", "Income", 300000), line("bonus", "Income", 200000, { once: true })]);
+	const income = (at: string) => budgetTotals(priorLines(january, snap(at, [])), RULES).income;
+	assert.deepEqual([income("2027-01"), income("2027-02"), income("2027-03")], [500000, 500000, 300000]);
+});
+
+test("a new column leaves cells past the last header where they are", () => {
+	const text = "| Line | Category | Amount | Note | Key |\n| --- | --- | ---: | --- | --- |\n| Rent | Housing | 1000.00 |  | rent | extra | more |\n| Gym | Health | 20.00 |  | gym |\n";
+	const { lines } = parseLines(text, "budget");
+	const written = writeLines(text, "budget", lines.map((l) => (l.key === "gym" ? { ...l, leeway: "cancellable" as const } : l)));
+	assert.match(written, /\| rent \| {2}\| extra \| more \|/);
+	assert.equal(parseLines(written, "budget").lines[0].leeway ?? "", "");
 });
