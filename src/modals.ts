@@ -1,5 +1,5 @@
 import { Modal, Notice, Setting, type App } from "obsidian";
-import { atLabel, cleanCell, dateKey, isDate, isMonth, KIND_INFO, LEEWAY_LABEL, LEEWAYS, linesIn, newKey, nextMonth, parseAmount, parseLeeway, parseMonth, parseStatus, storeAmount, type Kind, type Leeway, type Line, type PositionType, type Snapshot, type Status } from "./model.ts";
+import { atLabel, cleanCell, dateKey, isDate, isMonth, KIND_INFO, LEEWAY_LABEL, LEEWAYS, linesFor, newKey, nextMonth, parseAmount, parseLeeway, parseMonth, parseStatus, storeAmount, type Kind, type Leeway, type Line, type PositionType, type Snapshot, type Status } from "./model.ts";
 import type MoneySnapshots from "./main.ts";
 
 function onEnter(input: HTMLInputElement, run: () => void): void {
@@ -21,6 +21,7 @@ export class NewSnapshotModal extends Modal {
 	/** True until the name is typed by hand: it then follows the month or date. */
 	private autoName = true;
 	private nameInput: HTMLInputElement | null = null;
+	private copySetting: Setting | null = null;
 
 	constructor(
 		app: App,
@@ -32,6 +33,8 @@ export class NewSnapshotModal extends Modal {
 		private readonly onCreated?: (path: string) => void,
 		/** New: the month to start with. */
 		at?: string,
+		/** New: a scenario of the month instead of its forecast. */
+		scenario = false,
 	) {
 		super(app);
 		const today = dateKey(new Date());
@@ -45,33 +48,47 @@ export class NewSnapshotModal extends Modal {
 			const month = today.slice(0, 7);
 			// A new budget starts the month after the one it copies, when that is still ahead.
 			this.at = at ? at : kind === "budget" ? (from && from.at >= month ? nextMonth(from.at) : month) : today;
-			this.status = kind === "budget" && this.at > month ? "projection" : "actual";
-			this.name = atLabel(this.at, plugin.locale);
+			this.status = kind === "balance" ? "actual" : scenario ? "scenario" : "projection";
+			this.name = this.suggest();
 		}
+	}
+
+	/** The month or date as a name; a scenario says so, and a second one gets a number. */
+	private suggest(): string {
+		const base = `${atLabel(this.at, this.plugin.locale)}${this.status === "scenario" ? " scenario" : ""}`;
+		const taken = new Set(this.plugin.snapshots(this.kind).map((s) => s.name.toLowerCase()));
+		let name = base;
+		for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`;
+		return name;
+	}
+
+	private rename(): void {
+		if (!this.autoName || !(this.kind === "budget" ? isMonth(this.at) : isDate(this.at))) return;
+		this.name = this.suggest();
+		if (this.nameInput) this.nameInput.value = this.name;
 	}
 
 	onOpen(): void {
 		this.modalEl.addClass("fm-modal");
-		this.setTitle(this.edit ? "Edit snapshot" : this.kind === "budget" ? "New budget snapshot" : "New assets and debts snapshot");
+		const word = this.kind === "balance" ? "assets and debts snapshot" : this.status === "scenario" ? "scenario" : "forecast";
+		this.setTitle(this.edit ? (this.kind === "budget" ? "Edit month" : "Edit snapshot") : `New ${word}`);
 		const { contentEl } = this;
 		const budget = this.kind === "budget";
 		new Setting(contentEl)
-			.setName(budget ? "First month" : "Date")
-			.setDesc(budget ? "The snapshot counts from this month until the next snapshot starts." : "The day these balances were read.")
+			.setName(budget ? "Month" : "Date")
+			.setDesc(budget ? "A forecast also carries on in the months after it, until a next one starts." : "The day these balances were read.")
 			.addText((text) => {
 				text.inputEl.type = budget ? "month" : "date";
 				text.setValue(this.at).onChange((value) => {
 					this.at = value.trim();
-					if (this.autoName && (budget ? isMonth(this.at) : isDate(this.at))) {
-						this.name = atLabel(this.at, this.plugin.locale);
-						if (this.nameInput) this.nameInput.value = this.name;
-					}
+					this.rename();
+					this.describeCopy();
 				});
 				onEnter(text.inputEl, () => void this.submit());
 			});
 		new Setting(contentEl)
 			.setName("Name")
-			.setDesc("Say what makes this snapshot different, such as a new job or a second child.")
+			.setDesc("Say what makes it different, such as a new job or a second child.")
 			.addText((text) => {
 				this.nameInput = text.inputEl;
 				text.setValue(this.name).onChange((value) => {
@@ -83,14 +100,17 @@ export class NewSnapshotModal extends Modal {
 			});
 		new Setting(contentEl)
 			.setName("Status")
-			.setDesc("A projection is what you expect; it counts until an actual snapshot takes its place. A scenario is a what-if: it never counts, and you put it next to the others.")
+			.setDesc(budget ? "The forecast counts in the month. A scenario is a what-if next to it: it never counts until you make it the forecast. A confirmed one has certain amounts and goes before another forecast for the same month. What really happened comes from your bank months." : "A projection is what you expect; it counts until an actual snapshot takes its place. A scenario is a what-if: it never counts.")
 			.addDropdown((dropdown) =>
 				dropdown
-					.addOption("actual", "Actual")
-					.addOption("projection", "Projection")
+					.addOption("projection", budget ? "Forecast" : "Projection")
 					.addOption("scenario", "Scenario")
+					.addOption("actual", budget ? "Forecast, confirmed" : "Actual")
 					.setValue(this.status)
-					.onChange((value) => (this.status = parseStatus(value))),
+					.onChange((value) => {
+						this.status = parseStatus(value);
+						this.rename();
+					}),
 			);
 		new Setting(contentEl)
 			.setName("Incomplete")
@@ -98,11 +118,8 @@ export class NewSnapshotModal extends Modal {
 			.addToggle((toggle) => toggle.setValue(this.partial).onChange((value) => (this.partial = value)));
 		if (!this.edit && this.from) {
 			const from = this.from;
-			const count = (n: number) => `${n} ${n === 1 ? "line" : "lines"}`;
-			new Setting(contentEl)
-				.setName(`Start with the lines of ${from.name}`)
-				.setDesc(`${count(linesIn(from, nextMonth(from.at)).length)}. You then change only what differs.${from.lines.some((l) => l.once) ? " One-off lines stay behind in another month." : ""}`)
-				.addToggle((toggle) => toggle.setValue(this.copy).onChange((value) => (this.copy = value)));
+			this.copySetting = new Setting(contentEl).setName(`Start with the lines of ${from.name}`).addToggle((toggle) => toggle.setValue(this.copy).onChange((value) => (this.copy = value)));
+			this.describeCopy();
 		}
 		new Setting(contentEl).addButton((button) =>
 			button
@@ -112,10 +129,18 @@ export class NewSnapshotModal extends Modal {
 		);
 	}
 
+	/** How many lines the copy gets in the chosen month, and how many stay behind. */
+	private describeCopy(): void {
+		if (!this.from || !this.copySetting) return;
+		const lines = linesFor(this.from, this.at).length;
+		const left = this.from.lines.length - lines;
+		this.copySetting.setDesc(`${lines} ${lines === 1 ? "line" : "lines"}. You then change only what differs.${left ? ` ${left} one-off or stopped ${left === 1 ? "line stays" : "lines stay"} behind.` : ""}`);
+	}
+
 	private async submit(): Promise<void> {
 		const budget = this.kind === "budget";
 		if (!(budget ? isMonth(this.at) : isDate(this.at))) {
-			new Notice(budget ? "Choose the first month." : "Choose the date.");
+			new Notice(budget ? "Choose the month." : "Choose the date.");
 			return;
 		}
 		const name = this.name || atLabel(this.at, this.plugin.locale);

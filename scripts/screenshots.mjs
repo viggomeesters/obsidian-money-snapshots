@@ -302,9 +302,7 @@ await run(() => {
 });
 await shoot("side-by-side");
 
-const second = await run((folder) => window.app.plugins.plugins["money-snapshots"].snapshots("budget").find((s) => s.name === "Second child" && s.path.startsWith(folder))?.path, FOLDER);
-if (!second) throw new Error('The snapshot "Second child" is missing.');
-await show("budget", "snapshots", { budget: second });
+await show("budget", "snapshots", {}, { month: "2027-02", actual: false });
 await shoot("budget-snapshot");
 
 await show("balance", "dashboard");
@@ -334,20 +332,16 @@ await run(() => {
 });
 await shoot("bank-months");
 
-// Budget and actual for November, with Utilities opened.
-const november = await run((folder) => window.app.plugins.plugins["money-snapshots"].bankMonths().find((m) => m.period === "2026-11" && m.path.startsWith(folder))?.path, FOLDER);
-if (!november) throw new Error("The bank month of November is missing.");
-await show("budget", "dashboard", {}, { bank: false, bankMonth: november });
+// The actuals of November next to the forecast, with Utilities opened.
+await show("budget", "snapshots", {}, { month: "2026-11", actual: true });
 await run(() => {
-	const section = [...document.querySelectorAll(".fm-section")].find((el) => el.textContent.startsWith("Budget and actual"));
-	const row = [...section.querySelectorAll(".fm-row-group")].find((el) => el.textContent.includes("Utilities"));
+	const row = [...document.querySelectorAll(".fm-budget-actual .fm-row-group")].find((el) => el.textContent.includes("Utilities"));
 	if (row.querySelector(".fm-toggle").getAttribute("aria-expanded") !== "true") row.click();
 });
 await sleep(300);
 await run(() => {
-	const section = [...document.querySelectorAll(".fm-section")].find((el) => el.textContent.startsWith("Budget and actual"));
 	const cockpit = document.querySelector(".fm-cockpit");
-	cockpit.scrollTop += section.getBoundingClientRect().top - cockpit.getBoundingClientRect().top - 70;
+	cockpit.scrollTop += document.querySelector(".fm-variants").getBoundingClientRect().top - cockpit.getBoundingClientRect().top - 70;
 });
 await shoot("budget-actual");
 }

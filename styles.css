@@ -717,8 +717,16 @@
 	text-align: right;
 }
 
-.fm-line-row.is-stopped .fm-line-name > span:first-child,
-.fm-line-row.is-stopped .fm-amount {
+.fm-line-row.has-check {
+	grid-template-columns: auto minmax(0, 1fr) minmax(0, auto) 150px 32px;
+}
+
+.fm-line-row input[type="checkbox"] {
+	margin: 0;
+}
+
+.fm-line-row.is-off .fm-line-name > span:first-child,
+.fm-line-row.is-off .fm-amount {
 	color: var(--text-faint);
 	text-decoration: line-through;
 }
@@ -1552,10 +1560,6 @@ textarea.fm-setting-area {
 	cursor: pointer;
 }
 
-.fm-cockpit button.fm-month.is-projection {
-	border-style: dashed;
-}
-
 .fm-cockpit button.fm-month:hover {
 	background: var(--background-modifier-hover);
 }
@@ -1578,11 +1582,113 @@ textarea.fm-setting-area {
 	font-size: var(--font-ui-small);
 }
 
-.fm-month-dot {
-	width: 6px;
-	height: 6px;
-	border-radius: 50%;
-	background: var(--interactive-accent);
+.fm-cockpit button.fm-month.is-now .fm-month-name {
+	color: var(--text-accent);
+	font-weight: var(--font-bold);
+}
+
+.fm-cockpit button.fm-month.is-empty {
+	opacity: 0.6;
+}
+
+.fm-month-actual {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-2-1);
+	min-height: 1.5em;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	font-variant-numeric: tabular-nums;
+	letter-spacing: -0.03em;
+}
+
+.fm-month-check {
+	display: inline-flex;
+	--icon-size: 13px;
+}
+
+.fm-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* What lands on one month: forecasts, scenarios and the actuals */
+
+.fm-cockpit h2.fm-month-title {
+	margin: 0;
+	font-size: 1.6em;
+	font-weight: var(--font-extrabold);
+	letter-spacing: -0.03em;
+}
+
+.fm-variants {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+	gap: var(--size-4-3);
+}
+
+.fm-cockpit button.fm-variant {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: flex-start;
+	gap: var(--size-2-1);
+	min-width: 0;
+	height: auto;
+	padding: var(--size-4-3) var(--size-4-4);
+	border: 1.5px solid var(--background-modifier-border-hover);
+	border-radius: var(--fm-radius);
+	background: var(--background-secondary);
+	box-shadow: none;
+	color: var(--text-normal);
+	text-align: left;
+	white-space: normal;
+	cursor: pointer;
+}
+
+.fm-cockpit button.fm-variant.is-other,
+.fm-cockpit button.fm-variant.is-none,
+.fm-cockpit button.fm-variant.is-new {
+	border-style: dashed;
+	background: transparent;
+}
+
+.fm-cockpit button.fm-variant:hover {
+	background: var(--background-modifier-hover);
+}
+
+.fm-cockpit button.fm-variant.is-active {
+	border-color: var(--interactive-accent);
+	background: var(--background-modifier-active-hover);
+}
+
+.fm-cockpit button.fm-variant.is-new {
+	flex-direction: row;
+	align-items: center;
+	justify-content: center;
+	color: var(--text-muted);
+}
+
+.fm-variant-kind {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	font-weight: var(--font-semibold);
+}
+
+.fm-variant-value {
+	font-size: 1.4em;
+	font-weight: var(--font-bold);
+	font-variant-numeric: tabular-nums;
+	letter-spacing: -0.02em;
+}
+
+.fm-variant-name,
+.fm-variant-note {
+	font-size: var(--font-ui-small);
 }
 
 .fm-month-value {

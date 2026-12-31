@@ -1,9 +1,9 @@
 // Every amount and name here is invented.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { budgetActual, toBankMonth } from "../src/bank.ts";
-import { checkState, effectsOf, flowOf, labelGaps, monthFlow, needsSplit, sourceParts, yearFlow, yearsOf, type Flow } from "../src/flows.ts";
-import { budgetTotals, byUnit, DEFAULT_CATEGORIES, laterWith, linesIn, newTable, parseLines, priorLines, repaymentOf, stepOf, toSnapshot, totalProperties, writeLines, type Line, type Snapshot } from "../src/model.ts";
+import { budgetActual, resultOf, toBankMonth } from "../src/bank.ts";
+import { checkState, effectsOf, flowOf, labelGaps, monthFlow, needsSplit, sourceParts, yearFlow, yearSpan, yearsOf, type Flow } from "../src/flows.ts";
+import { budgetTotals, byUnit, compareRows, DEFAULT_CATEGORIES, forecastsOf, laterWith, linesFor, linesIn, linesOf, newTable, parseLines, priorLines, repaymentOf, stepOf, toSnapshot, totalProperties, withMonth, writeLines, type Line, type Snapshot } from "../src/model.ts";
 
 const RULES = DEFAULT_CATEGORIES;
 const line = (key: string, category: string, cents: number, extra: Partial<Line> = {}): Line => ({ key, label: key, category, type: "asset", owner: "", cents, note: "", cells: [], ...extra });
@@ -251,4 +251,78 @@ test("a change from here on reaches later projections with the same line, by key
 	const all = [from, snap("2026-12", [gym]), snap("2027-02", [gym], { status: "projection" }), snap("2027-03", [{ ...gym, label: "Another gym" }], { status: "projection" }), snap("2027-04", [gym]), snap("2027-05", [gym], { status: "scenario" }), snap("2027-06", [gym], { status: "projection" })];
 	assert.deepEqual(laterWith(from, gym, all).map((s) => s.at), ["2027-02", "2027-06"]);
 	assert.deepEqual(laterWith({ ...from, status: "scenario" }, gym, all), []);
+});
+
+test("a line takes part in a month or not", () => {
+	const gym = line("gym", "Health", 3000);
+	const january = snap("2027-01", [line("salary", "Income", 300000), withMonth(gym, "2027-02", false)]);
+	const costs = (month: string) => monthFlow([january], month, RULES)?.costs;
+	assert.deepEqual([costs("2027-01"), costs("2027-02"), costs("2027-03")], [3000, 0, 3000]);
+	// It stays in sight, and switching it on again leaves nothing behind.
+	assert.equal(linesOf(january, "2027-02").length, 2);
+	assert.equal(withMonth(january.lines[1], "2027-02", true).skipped, "");
+	// Switched on after a stop: it goes on from there, and the months it was stopped stay off.
+	const back = withMonth({ ...gym, stopped: "2027-02" }, "2027-04", true);
+	assert.deepEqual([back.stopped, back.skipped], ["", "2027-02, 2027-03"]);
+});
+
+test("skipped months are an optional column", () => {
+	const old = "| Line | Category | Amount | Note | Key |\n| --- | --- | ---: | --- | --- |\n| Rent | Housing | 1000.00 |  | rent |\n";
+	const lines = parseLines(old, "budget").lines;
+	assert.equal(writeLines(old, "budget", lines), old);
+	const written = writeLines(old, "budget", lines.map((l) => withMonth(withMonth(l, "2027-06", false), "2027-02", false)));
+	assert.match(written, /\| Skipped \|/);
+	assert.equal(parseLines(written, "budget").lines[0].skipped, "2027-02, 2027-06");
+	const odd = "| Line | Category | Amount | Note | Key | Overgeslagen |\n| --- | --- | ---: | --- | --- | --- |\n| Rent | Housing | 1000.00 |  | rent | 02-2027; later |\n";
+	const read = parseLines(odd, "budget");
+	assert.equal(read.lines[0].skipped, "2027-02");
+	assert.equal(read.problems.length, 1);
+	assert.equal(writeLines(odd, "budget", read.lines), odd);
+});
+
+test("a copy for the same month has every line, one for a later month leaves one-offs and stopped lines behind", () => {
+	const from = snap("2027-01", [line("salary", "Income", 300000), line("bonus", "Income", 1, { once: true }), line("gym", "Health", 1, { stopped: "2027-03" }), line("pool", "Health", 1, { skipped: "2027-03" })]);
+	const keys = (at: string) => linesFor(from, at).map((l) => l.key);
+	assert.deepEqual(keys("2027-01"), ["salary", "bonus", "gym", "pool"]);
+	assert.deepEqual(keys("2027-02"), ["salary", "gym", "pool"]);
+	assert.deepEqual(keys("2027-03"), ["salary", "pool"]);
+});
+
+test("a month has one forecast that counts and any number next to it", () => {
+	const january = snap("2027-01", [], { status: "projection" });
+	const february = snap("2027-02", [], { status: "projection" });
+	const what = snap("2027-02", [], { status: "scenario", path: "what-if.md" });
+	const early = snap("2027-03", [], { status: "scenario", path: "early.md" });
+	const names = (month: string) => {
+		const { counts, others } = forecastsOf([january, february, what, early], month);
+		return [counts?.path, others.map((s) => s.path)];
+	};
+	assert.deepEqual(names("2027-02"), ["2027-02.md", ["what-if.md"]]);
+	// Nothing was made for March itself: February carries on, with the scenario next to it.
+	assert.deepEqual(names("2027-03"), ["2027-02.md", ["early.md"]]);
+	assert.deepEqual(names("2026-12"), [undefined, []]);
+});
+
+test("months with only a scenario or a bank month have a year", () => {
+	assert.deepEqual(yearSpan(["2028-02", "", "2026-11"], "2027-01-10"), ["2026", "2027", "2028"]);
+	assert.deepEqual(yearSpan([], "2027-01-10"), []);
+});
+
+test("what was really left, next to the forecast", () => {
+	const table = "| Line | Category | Amount | Note | Key |\n| --- | --- | ---: | --- | --- |\n| Salary | Income | 3000.00 |  | salary |\n| Rent | Housing | 1000.00 |  | rent |\n| Shop | Living | 500.00 |  |  |\n";
+	const left = (properties: object, text: string) => {
+		const month = toBankMonth("b.md", { finance: "bank", period: "2027-01", ...properties }, text);
+		assert.ok(month);
+		return resultOf(month, budgetActual(month, [], RULES));
+	};
+	assert.deepEqual(left({}, table), { income: 300000, out: 150000, left: 150000 });
+	assert.deepEqual(left({ inflow: 10, spent: 4 }, ""), { income: 1000, out: 400, left: 600 });
+	assert.equal(left({}, ""), null);
+});
+
+test("a column with the same name on assets and debts leaves their lines alone", () => {
+	const loan = line("loan", "Loans", 50000, { type: "debt", stopped: "2026-10", once: true, skipped: "2026-12" });
+	const balance = snap("2026-12-31", [loan], { kind: "balance" });
+	assert.equal(compareRows([balance]).length, 1);
+	assert.equal(linesFor(balance, "2027-01-31").length, 1);
 });

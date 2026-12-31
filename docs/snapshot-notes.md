@@ -29,7 +29,7 @@ free: 2764.17
 | `finance` | `budget` or `balance`. A note with this property is a snapshot, wherever it lives. |
 | `period` | Budget: the first month it counts for, as `YYYY-MM`. |
 | `date` | Assets and debts: the day the balances were read, as `YYYY-MM-DD`. |
-| `status` | `actual` (the default), `projection` or `scenario`. A projection is what you expect and counts in the timeline. A scenario is a what-if: it stays out of the timeline and the charts, and you put it next to the timeline under *Side by side*. |
+| `status` | `actual` (the default), `projection` or `scenario`. A projection is what you expect and counts in the timeline; for a budget it is called *Forecast* on the screen, and `actual` *Forecast, confirmed*. A scenario is a what-if: it stays out of the timeline and the charts, and you put it next to the timeline under *Side by side*. |
 | `partial` | `true` for an incomplete snapshot: you noted some lines, not all. Its totals would mislead, so it stays out of the timeline. Its balances still count in the trend per position. |
 | `name` | Optional. Without it the name is the note's first heading, else the file name. |
 | `income`, `expenses`, `savings`, `free` | Written by the plugin from the table, for Bases and search. For assets and debts: `assets`, `debts`, `net_worth`. |
@@ -59,6 +59,7 @@ These columns are optional. The plugin adds one to a note only when you fill it 
 | `Checked` | `Gecontroleerd` | The day you last saw that it is right: `2026-12-31` or `31-12-2026`. |
 | `For` | `Woning`, `Huis`, `Voor` | Budget: the home, car or person a line belongs to. As soon as one line of a category has it, the category shows a sum per home. |
 | `Stopped` | `Gestopt` | Budget: the first month the line no longer counts, such as `2027-02`. It stays in the note, struck through on the screen. |
+| `Skipped` | `Overgeslagen` | Budget: single months the line takes no part in, such as `2027-02, 2027-06`. The check box in front of a line writes this. |
 | `Once` | `Eenmalig` | Budget: `yes` (`ja`) for a line that counts only in the first month of the snapshot. |
 | `Paid` | `Betaald` | Budget, upkeep and depreciation only: `yes` (`ja`) when the money really leaves the bank. |
 | `Interest`, `Repayment` | `Rente`, `Aflossing` | Budget: the two parts of a mortgage or loan payment. One of them is enough. |
@@ -79,14 +80,14 @@ Columns of your own are kept. A line without a readable amount counts as 0 and i
 - **Income**: lines in a category with the role *income*.
 - **Fixed costs**: lines in a category with the role *expense*, and in any category the settings do not name.
 - **Savings**: what you set aside before living.
-- A line's own labels go first: the leeway `target` moves a cost to living, `wealth` moves it to savings (a split payment with interest stays with the costs), `deferrable` moves a living line to the costs, and upkeep or depreciation that was not paid stays out. The totals in the properties are those of the snapshot's first month, one-off lines included.
+- A line's own labels go first: the leeway `target` moves a cost to living, `wealth` moves it to savings (a split payment with interest stays with the costs), `deferrable` moves a living line to the costs, and upkeep or depreciation that was not paid stays out. The totals in the properties are those of the snapshot's first month, one-off lines included and lines that stopped or skip that month left out.
 - **Free for living**: income minus fixed costs and savings.
 - **Left after living budget**: free for living minus the lines with the role *living*, your budget for daily spending.
 - **Net worth**: assets minus debts.
 
 A budget snapshot counts until the next one starts. When the next one is more than a year later, it counts for a year and the chart shows a gap after that; your latest snapshot keeps counting until today.
 
-When two budget snapshots start in the same month, the actual one counts over the projection.
+When two budget snapshots start in the same month, the confirmed one (`actual`) counts over the forecast.
 
 ## Balance notes
 

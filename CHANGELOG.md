@@ -11,14 +11,17 @@ All notable changes to this project are documented here. The format follows [Kee
 - A mortgage or loan can be split into interest and repayment; only the interest is a cost (#33).
 - One-off lines count only in the first month of their snapshot and are not copied to another month (#33).
 - Upkeep and depreciation count as a cost, and leave the bank only once paid (#33).
-- The snapshots screen shows the budget as a year of twelve months, January to December, that stay in place; every month can be opened, also one that carries on from an earlier snapshot (#35).
+- The month as the fixed point: a year of twelve months, January to December, that stay in place, on the overview and on the *Months* tab. Each month holds its forecast, any number of scenarios and, once closed, the actuals from the bank next to them (#35).
+- *Make this the forecast* turns a scenario into the forecast of its month (#35).
+- A check box per line: it takes part in this month or not (#35).
 - A line can belong to a home, a car or a person; its category then shows a sum per one (#35).
-- A line can stop from a month. The menu of a line does this, and takes over a new amount, in all later projections at once (#35).
+- A line can stop from a month. The menu of a line does this, and takes over a new amount, in all later forecasts at once (#35).
 
 ### Changed
 
 - The cockpit opens on the overview. In a narrow pane only the open tab shows its name (#33).
 - Budget totals follow a line's labels where it has them; notes without labels keep their totals (#33).
+- *Monthly budget* is now *Months*, with the screens *Month* and *Trends*; a budget projection is called a forecast. *Budget and actual* moved from the dashboard to the month itself (#35).
 - Larger amounts and text, which follow the text size of Obsidian. Snapshots are listed oldest first, and a month is compared with the month before it (#35).
 
 ## [0.4.0] - 2026-12-20

@@ -16,7 +16,7 @@ export type PositionType = "asset" | "debt";
 export type Leeway = "fixed" | "cancellable" | "target" | "deferrable" | "wealth";
 
 export const KIND_INFO: Record<Kind, { label: string; icon: string; line: string }> = {
-	budget: { label: "Monthly budget", icon: "wallet", line: "Line" },
+	budget: { label: "Months", icon: "calendar-days", line: "Line" },
 	balance: { label: "Assets and debts", icon: "landmark", line: "Position" },
 };
 
@@ -43,6 +43,8 @@ export interface Line {
 	unit?: string;
 	/** Budget: the first month it no longer counts, `YYYY-MM`; empty when it goes on. */
 	stopped?: string;
+	/** Budget: single months it does not count in, `YYYY-MM` with commas between them. */
+	skipped?: string;
 	/** Budget: counts only in the first month of its snapshot. */
 	once?: boolean;
 	/** Budget, upkeep and depreciation only: money really left the bank for it. */
@@ -243,7 +245,7 @@ export function categoryIndex(category: string, rules: CategoryRule[]): number {
 
 // --- The table of lines ---
 
-type Field = "label" | "category" | "type" | "owner" | "amount" | "note" | "key" | "leeway" | "source" | "checked" | "unit" | "stopped" | "once" | "paid" | "interest" | "repayment";
+type Field = "label" | "category" | "type" | "owner" | "amount" | "note" | "key" | "leeway" | "source" | "checked" | "unit" | "stopped" | "skipped" | "once" | "paid" | "interest" | "repayment";
 
 const HEADER_FIELD: Record<string, Field> = {
 	line: "label",
@@ -287,6 +289,8 @@ const HEADER_FIELD: Record<string, Field> = {
 	"stopped from": "stopped",
 	gestopt: "stopped",
 	"gestopt vanaf": "stopped",
+	skipped: "skipped",
+	overgeslagen: "skipped",
 	once: "once",
 	"one-off": "once",
 	eenmalig: "once",
@@ -326,6 +330,7 @@ const OPTIONAL_COLUMNS: Record<Kind, { field: Field; header: string }[]> = {
 		{ field: "source", header: "Source" },
 		{ field: "checked", header: "Checked" },
 		{ field: "stopped", header: "Stopped" },
+		{ field: "skipped", header: "Skipped" },
 		{ field: "once", header: "Once" },
 		{ field: "paid", header: "Paid" },
 		{ field: "interest", header: "Interest" },
@@ -408,6 +413,11 @@ export function parseMonth(text: string): string {
 	const m = /^(\d{1,2})-(\d{4})$/.exec(raw);
 	const month = m ? `${m[2]}-${m[1].padStart(2, "0")}` : raw;
 	return isMonth(month) ? month : "";
+}
+
+/** The months in a cell as `2027-02, 2027-06`, in order and each once; what is no month is left out. */
+export function parseMonths(text: string): string {
+	return [...new Set(text.split(/[,;\s]+/).map(parseMonth).filter(Boolean))].sort().join(", ");
 }
 
 const isYes = (text: string) => ["yes", "y", "true", "x", "ja", "j"].includes(text.trim().toLowerCase());
@@ -548,6 +558,7 @@ function readTable(text: string[], kind?: Kind): ReadTable {
 			checked: parseDay(cell(row, "checked")),
 			unit: cell(row, "unit"),
 			stopped: parseMonth(cell(row, "stopped")),
+			skipped: parseMonths(cell(row, "skipped")),
 			once: isYes(cell(row, "once")),
 			paid: isYes(cell(row, "paid")),
 			interest: parseAmount(cell(row, "interest")),
@@ -559,6 +570,8 @@ function readTable(text: string[], kind?: Kind): ReadTable {
 		if (kind === "budget") {
 			if (cell(row, "leeway") && !line.leeway) problems.push(`"${label}" has the leeway "${cell(row, "leeway")}", which is not one of ${LEEWAYS.join(", ")}; it counts as not labelled.`);
 			if (cell(row, "stopped") && !line.stopped) problems.push(`"${label}" has stopped from "${cell(row, "stopped")}", which is no month such as 2027-02; it goes on counting.`);
+			const unread = cell(row, "skipped").split(/[,;\s]+/).filter((m) => m && !parseMonth(m));
+			if (unread.length) problems.push(`"${label}" skips "${unread.join(", ")}", which is no month such as 2027-02; it counts then.`);
 			for (const field of ["interest", "repayment"] as const) if (cell(row, field) && line[field] === null) problems.push(`"${label}" has no readable ${field}.`);
 			if (!splitFits(line)) problems.push(`The interest and repayment of "${label}" do not fit in its amount and are ignored.`);
 		}
@@ -606,6 +619,8 @@ function fieldText(line: Line, field: Field, kind: Kind): string {
 			return line.unit ?? "";
 		case "stopped":
 			return line.stopped ?? "";
+		case "skipped":
+			return line.skipped ?? "";
 		case "once":
 		case "paid":
 			return line[field] ? "yes" : "";
@@ -632,6 +647,8 @@ function cellValue(cell: string, field: Field, kind: Kind): string {
 			return parseDay(cell);
 		case "stopped":
 			return parseMonth(cell);
+		case "skipped":
+			return parseMonths(cell);
 		case "once":
 		case "paid":
 			return isYes(cell) ? "yes" : "";
@@ -972,12 +989,53 @@ export function hasStopped(line: Line, month: string): boolean {
 	return !!line.stopped && !!month && line.stopped <= month;
 }
 
-/** The lines of a snapshot that count in `month`: a one-off only in the snapshot's first month, a line that stopped only before that. */
-export function linesIn(snapshot: Snapshot, month: string): Line[] {
-	return snapshot.lines.filter((l) => (month === snapshot.at || !l.once) && !hasStopped(l, month));
+const monthList = (text: string | undefined) => (text ? text.split(", ") : []);
+
+/** Whether a line takes part in `month`: it has not stopped and does not skip it. */
+export function takesPart(line: Line, month: string): boolean {
+	return !hasStopped(line, month) && !monthList(line.skipped).includes(month);
 }
 
-/** The later projections with the same line, by key and name: where a change from here on has to be made as well. */
+/**
+ * The line with `month` switched on or off. Switched on after it stopped, it
+ * goes on from there: the months between the stop and `month` stay off.
+ */
+export function withMonth(line: Line, month: string, on: boolean): Line {
+	const skipped = new Set(monthList(line.skipped));
+	let stopped = line.stopped;
+	if (!on) skipped.add(month);
+	else {
+		if (stopped && stopped <= month) {
+			for (let m = stopped; m < month; m = nextMonth(m)) skipped.add(m);
+			stopped = "";
+		}
+		skipped.delete(month);
+	}
+	return { ...line, stopped, skipped: [...skipped].sort().join(", ") };
+}
+
+/** The lines a snapshot has in `month`, taking part or not: a one-off only in the snapshot's first month. */
+export function linesOf(snapshot: Snapshot, month: string): Line[] {
+	return snapshot.kind === "balance" ? snapshot.lines : snapshot.lines.filter((l) => month === snapshot.at || !l.once);
+}
+
+/** The lines of a snapshot that count in `month`. */
+export function linesIn(snapshot: Snapshot, month: string): Line[] {
+	return snapshot.kind === "balance" ? snapshot.lines : linesOf(snapshot, month).filter((l) => takesPart(l, month));
+}
+
+/** The lines for a copy that starts in `at`: for the same month all of them, for another without what stopped. */
+export function linesFor(snapshot: Snapshot, at: string): Line[] {
+	return copyLines(linesOf(snapshot, at).filter((l) => snapshot.kind === "balance" || at === snapshot.at || !hasStopped(l, at)));
+}
+
+/** The forecasts of a month: the one that counts, which may have started earlier, and the others made for it. */
+export function forecastsOf(snapshots: Snapshot[], month: string): { counts: Snapshot | null; others: Snapshot[] } {
+	const counts = budgetFor(snapshots, month);
+	return { counts, others: snapshots.filter((s) => s.kind === "budget" && s.at === month && s.path !== counts?.path) };
+}
+
+/** The later forecasts with the same line, by key and name: where a change from here on has to be made as well. */
 export function laterWith(snapshot: Snapshot, line: Line, snapshots: Snapshot[]): Snapshot[] {
 	if (snapshot.status === "scenario" || snapshot.partial || !snapshot.at) return [];
 	return timeline(snapshots).filter((s) => s.kind === snapshot.kind && s.status === "projection" && s.at > snapshot.at && s.lines.some((l) => l.key === line.key && l.label === line.label));

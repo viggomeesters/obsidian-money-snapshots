@@ -27,11 +27,11 @@
 
 <table>
 <tr>
-<td><img src="docs/images/budget-snapshot.png" alt="A budget snapshot: its lines per category with an amount field each, and the change since the previous snapshot"></td>
+<td><img src="docs/images/budget-snapshot.png" alt="February 2027: the year as twelve months, the forecast with a scenario next to it, and the lines with a check box and an amount each"></td>
 <td><img src="docs/images/balance-dashboard.png" alt="The assets and debts dashboard: net worth, assets and debts with a line chart over time"></td>
 </tr>
 <tr>
-<td><em>Type a new amount and press Enter.</em></td>
+<td><em>Open a month, switch a line off or type a new amount.</em></td>
 <td><em>Follow what you own and owe over time.</em></td>
 </tr>
 </table>
@@ -40,9 +40,9 @@
 
 *Follow one account or loan through every balance you ever noted.*
 
-![Budget and actual for one bank month: per category the budget, the actual amount and the difference, with one category opened per line](docs/images/budget-actual.png)
+![The actuals of one month: per category the forecast, the actual amount and the difference, with one category opened per line](docs/images/budget-actual.png)
 
-*See where a month went over or under budget, down to the line.*
+*Once the month is closed, see where it differed from the forecast, down to the line.*
 
 All figures in the screenshots are invented.
 
@@ -50,15 +50,15 @@ All figures in the screenshots are invented.
 
 You want to know where you stand, not to log every purchase. Twice a year you open a spreadsheet, type in the rent, the insurance and the savings again, and lose the old version. When something big is coming, a new job, a move, a child, you want to see what it does to the month before it happens.
 
-The *Overview* tab brings it together: liquidity, costs and wealth. Under it Money Snapshots keeps two things, each on its own tab: your *Monthly budget* (what the month costs) and your *Assets and debts* (what you own and owe). A snapshot is the whole picture at one moment, with a name such as *After the summer* or *Second child*.
+The *Overview* tab brings it together: liquidity, costs and wealth. Under it Money Snapshots keeps two things, each on its own tab: your *Months* (what each month brings in and costs) and your *Assets and debts* (what you own and owe). A snapshot is the whole picture at one moment, with a name such as *After the summer* or *Second child*.
 
 - **You see what is left, in steps.** After fixed costs, after living, and free; next to it what the month really costs, and what it adds to what you own.
 - **You see where the money goes.** Income, fixed costs, savings and what is left for living, per month, with a list of what changed since the previous snapshot.
-- **You can plan ahead.** Make a snapshot for a month that has not come yet and mark it as a projection; the dashboard draws it lighter. When that month arrives, the real one takes its place.
+- **You can plan ahead.** Every month has a forecast, with as many scenarios next to it as you like. Switch a line off for one month, compare, and make the scenario you choose the forecast.
 - **You do it once per change.** A snapshot counts until the next one starts, and a new one begins as a copy of the last, so you only change what differs.
 - **It stays yours.** Every snapshot is an ordinary note with a table. You can read and edit it without this plugin, and nothing leaves your vault.
 
-The last tab, *Bank*, shows what really happened: one note per closed month of bank exports, made by a tool of your own, with its checks, inflow and spending. The budget dashboard puts that month next to the budget that counted in it, per category. Money Snapshots imports nothing itself and is a record-keeping tool; it gives no financial advice.
+The last tab, *Bank*, shows what really happened: one note per closed month of bank exports, made by a tool of your own, with its checks, inflow and spending. On the *Months* tab it stands next to the forecast of its month, per category. Money Snapshots imports nothing itself and is a record-keeping tool; it gives no financial advice.
 
 ## Get started
 
@@ -66,7 +66,7 @@ Money Snapshots is in Obsidian's [community catalog](https://community.obsidian.
 
 1. Open Settings → Community plugins, turn on community plugins if they are off, and choose **Browse**. Search for **Money Snapshots** and choose **Install**, then **Enable**.
 2. Click the wallet in the ribbon, or run **Money Snapshots: Open cockpit**.
-3. Pick *Monthly budget* or *Assets and debts* and click **New snapshot**: choose the month (or the date, for assets and debts), give it a name and add your lines.
+3. Pick *Months* and click **New forecast**, or *Assets and debts* and click **New snapshot**: choose the month (or the date, for assets and debts), give it a name and add your lines.
 
 To install by hand instead of from the catalog, download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/viggomeesters/obsidian-money-snapshots/releases/latest), copy them to `.obsidian/plugins/money-snapshots/` in your vault and enable the plugin under Settings → Community plugins.
 
@@ -78,7 +78,7 @@ A snapshot is one Markdown note with a `finance` property and a table of lines; 
 
 - [Overview](docs/overview.md): liquidity, costs and wealth, how they fit together, and labels per line.
 - [Snapshot notes](docs/snapshot-notes.md): the properties, the table and how the sums work, with an example note.
-- [Bank months](docs/bank-months.md): the note a monthly bank export writes, the bank tab and budget and actual.
+- [Bank months](docs/bank-months.md): the note a monthly bank export writes, the bank tab and the actuals next to the forecast.
 - [Settings](docs/settings.md): folders, currency and your own budget categories.
 - [With Bubble Vault](docs/bubble-vault.md): snapshots as event packages in a dossier.
 - [Development](docs/development.md): build, check and where the code lives.

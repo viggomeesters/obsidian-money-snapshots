@@ -11,15 +11,15 @@ Every picture in the README comes from the running plugin in an empty test vault
 | `images/overview-month.png` | February 2027 in steps. |
 | `images/overview-costs.png` | March 2027 by its costs. |
 | `images/overview-line.png` | One line: the mortgage. |
-| `images/budget-dashboard.png` | The monthly budget dashboard. |
+| `images/budget-dashboard.png` | The trends on the *Months* tab. |
 | `images/side-by-side.png` | Snapshots side by side with a scenario added, and the Children category opened. |
-| `images/budget-snapshot.png` | The snapshot *Second child* with its lines. |
+| `images/budget-snapshot.png` | February 2027 with its forecast, a scenario and its lines. |
 | `images/balance-dashboard.png` | The assets and debts dashboard. |
 | `images/per-position.png` | The balance of one position over time, here the mortgage. |
 | `images/estimate.png` | The estimate of net worth per month. |
 | `images/bank-dashboard.png` | The bank tab for an incomplete month. |
 | `images/bank-months.png` | Inflow and spending per month and the list of months. |
-| `images/budget-actual.png` | Budget and actual for November, with Utilities opened. |
+| `images/budget-actual.png` | The actuals of November next to the forecast, with Utilities opened. |
 | `images/hero.png` | The hero at the top of the README, made from `images/hero.html`. |
 | `../assets/social-preview.png` | The same picture, for the repository's social preview. |
 
