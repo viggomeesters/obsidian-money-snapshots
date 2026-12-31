@@ -234,3 +234,17 @@ export function budgetActual(month: BankMonth, snapshots: Snapshot[], rules: Cat
 	}
 	return { month: month.period, budget, rows };
 }
+
+export interface MonthResult {
+	income: number;
+	out: number;
+	/** What is left after everything that was paid. */
+	left: number;
+}
+
+/** What really came in and went out, from the lines, or from the totals in the properties when the note has no lines; null when it has neither. */
+export function resultOf(month: BankMonth, compared: BudgetActual): MonthResult | null {
+	if (!month.lines.length) return month.inflow === null || month.spent === null ? null : { income: month.inflow, out: month.spent, left: month.inflow - month.spent };
+	const sum = (income: boolean) => compared.rows.filter((r) => (r.role === "income") === income).reduce((t, r) => t + r.actual, 0);
+	return { income: sum(true), out: sum(false), left: sum(true) - sum(false) };
+}

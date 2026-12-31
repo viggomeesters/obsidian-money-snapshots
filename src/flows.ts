@@ -129,12 +129,16 @@ export function yearFlow(snapshots: Snapshot[], year: string, rules: CategoryRul
 
 /** The years to choose from: from the first snapshot to the last one or this year, whichever is later. */
 export function yearsOf(snapshots: Snapshot[], today: string): string[] {
-	const line = timeline(snapshots.filter((s) => s.kind === "budget" && s.at));
-	if (!line.length) return [];
-	const last = Math.max(Number(line[line.length - 1].at.slice(0, 4)), Number(today.slice(0, 4)));
-	const years: string[] = [];
-	for (let y = Number(line[0].at.slice(0, 4)); y <= last; y++) years.push(String(y).padStart(4, "0"));
-	return years;
+	return yearSpan(timeline(snapshots.filter((s) => s.kind === "budget")).map((s) => s.at), today);
+}
+
+/** Every year from the first of these months to the last one or this year, whichever is later. */
+export function yearSpan(months: string[], today: string): string[] {
+	const years = months.filter(Boolean).map((m) => Number(m.slice(0, 4)));
+	if (!years.length) return [];
+	const first = Math.min(...years);
+	const last = Math.max(...years, Number(today.slice(0, 4)));
+	return Array.from({ length: last - first + 1 }, (_, i) => String(first + i).padStart(4, "0"));
 }
 
 // --- Is it still right ---

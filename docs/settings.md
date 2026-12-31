@@ -2,10 +2,10 @@
 
 | Setting | Default |
 | --- | --- |
-| Monthly budget: folder | `Finance/Budget` |
+| Months: folder | `Finance/Budget` |
 | Assets and debts: folder | `Finance/Balance` |
-| Bank months: folder | empty: the monthly budget folder |
-| Monthly budget: event name, Assets and debts: event name | `budget`, `balance` |
+| Bank months: folder | empty: the folder of the months |
+| Months: event name, Assets and debts: event name | `budget`, `balance` |
 | Currency | `EUR` |
 | Budget categories | Income, Benefits, Housing, Utilities, Transport, Health, Children, Subscriptions, Debts, Savings, Living |
 

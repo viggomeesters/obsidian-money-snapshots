@@ -2,7 +2,7 @@
 
 ![The bank tab: the checks of a month as pass or fail, inflow, spending and the other totals, and the net change per account](images/bank-dashboard.png)
 
-A bank month is one closed month of bank exports, written as a note by another tool (for example a monthly script that reads your bank's CSV). Money Snapshots only reads these notes: it never makes or changes one. They show on the **Bank** tab, and on the *Monthly budget* dashboard under *Budget and actual*.
+A bank month is one closed month of bank exports, written as a note by another tool (for example a monthly script that reads your bank's CSV). Money Snapshots only reads these notes: it never makes or changes one. They show on the **Bank** tab, and on the *Months* tab as the *Actual* of their month.
 
 ## The note
 
@@ -64,13 +64,13 @@ The lines are read from the one table whose header is exactly `| Line | Category
 - **Amount** is positive in the direction of the category's role, as in a budget snapshot: income received, money spent, money saved.
 - **Key** is the key of the line in your budget snapshots it belongs to, or empty.
 
-## Budget and actual
+## Forecast and actual
 
-![Budget and actual for November: per category the budget, the actual amount and the difference, with Utilities opened per key](images/budget-actual.png)
+![The actuals of November: per category the forecast, the actual amount and the difference, with Utilities opened per key](images/budget-actual.png)
 
-For a bank month the *Monthly budget* dashboard takes the budget snapshot that counts in that month, by the same rule as the chart: a snapshot counts until the next one starts, for at most a year. It then shows per category the budget, the actual amount and the difference. Open a category to see it per key. A line whose key is in the budget is booked on that budget line, in the budget's category. A budget line that saw no money shows 0. Lines without a key count toward the budget line of a living category when it has just one (variable spending has no key); elsewhere they, and keys the budget does not have, get a row of their own.
+On the *Months* tab a bank month is the *Actual* of its month. It stands next to the forecast that counts in that month, by the same rule as the chart: a snapshot counts until the next one starts, for at most a year. It shows per category the forecast, the actual amount and the difference. Open a category to see it per key. A line whose key is in the budget is booked on that budget line, in the budget's category. A budget line that saw no money shows 0. Lines without a key count toward the budget line of a living category when it has just one (variable spending has no key); elsewhere they, and keys the budget does not have, get a row of their own.
 
-Choose the month in the list above the table; the bank tab shows the same month.
+*Accounts and checks* opens the same month on the bank tab, and *Next to the forecast* there brings you back.
 
 ## The bank tab
 
@@ -80,4 +80,4 @@ Choose the month in the list above the table; the bank tab shows the same month.
 
 ![Inflow and spending per month, and the list of months with an incomplete one marked](images/bank-months.png)
 
-The setting **Bank months: folder** says where the bank months are written (empty: the monthly budget folder). Bank months are found by their `finance: bank` property wherever they are.
+The setting **Bank months: folder** says where the bank months are written (empty: the folder of the months). Bank months are found by their `finance: bank` property wherever they are.

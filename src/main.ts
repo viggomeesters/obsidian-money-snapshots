@@ -21,10 +21,16 @@ import {
 	kindInText,
 	newTable,
 	parseKind,
-	linesIn,
+	isSplit,
+	text as textOf,
+	laterWith,
+	linesFor,
 	parseLines,
+	parseMonth,
 	sortSnapshots,
+	stepOf,
 	timeline,
+	takesPart,
 	toSnapshot,
 	totalProperties,
 	withTitle,
@@ -72,7 +78,7 @@ export default class MoneySnapshots extends Plugin {
 		this.registerView(FINANCE_VIEW, (leaf) => new FinanceView(leaf, this));
 		this.addRibbonIcon("wallet", "Open Money Snapshots", () => void this.openCockpit());
 		this.addCommand({ id: "open-cockpit", name: "Open cockpit", callback: () => void this.openCockpit() });
-		this.addCommand({ id: "new-budget-snapshot", name: "New budget snapshot", callback: () => this.openNew("budget") });
+		this.addCommand({ id: "new-budget-snapshot", name: "New forecast", callback: () => this.openNew("budget") });
 		this.addCommand({ id: "new-balance-snapshot", name: "New assets and debts snapshot", callback: () => this.openNew("balance") });
 		this.addSettingTab(new FinanceSettingTab(this.app, this));
 		this.watch();
@@ -314,14 +320,14 @@ export default class MoneySnapshots extends Plugin {
 		return run;
 	}
 
-	private async report(work: Promise<unknown>, done?: string): Promise<boolean> {
+	private async report(work: Promise<unknown>, done?: string, failed = "Nothing else was changed."): Promise<boolean> {
 		try {
 			await work;
 			if (done) new Notice(done);
 			return true;
 		} catch (error) {
 			console.error("Money Snapshots:", error);
-			new Notice(`Money Snapshots: ${error instanceof Error ? error.message : "could not save."} Nothing else was changed.`);
+			new Notice(`Money Snapshots: ${error instanceof Error ? error.message : "could not save."} ${failed}`);
 			return false;
 		}
 	}
@@ -337,7 +343,7 @@ export default class MoneySnapshots extends Plugin {
 	 * them now and returns the new ones. Only the table and the totals in the
 	 * properties are rewritten.
 	 */
-	editLines(path: string, change: (lines: Line[]) => Line[], done?: string): Promise<boolean> {
+	editLines(path: string, change: (lines: Line[]) => Line[], done?: string, failed?: string): Promise<boolean> {
 		return this.report(
 			this.queue(async () => {
 				const file = this.fileAt(path);
@@ -350,7 +356,7 @@ export default class MoneySnapshots extends Plugin {
 					return writeLines(text, kind, lines, this.style.activityHeading);
 				});
 				await this.app.fileManager.processFrontMatter(file, (fm: Frontmatter) => {
-					for (const [key, value] of Object.entries(totalProperties(kind, lines, this.settings.categories))) fm[key] = value;
+					this.writeTotals(fm, kind, lines);
 				});
 				const old = this.index?.get(path);
 				if (this.index && old) {
@@ -360,6 +366,56 @@ export default class MoneySnapshots extends Plugin {
 				}
 			}),
 			done,
+			failed,
+		);
+	}
+
+	/** The totals in the properties: those of the snapshot's first month, without the lines that take no part in it. */
+	private writeTotals(fm: Frontmatter, kind: Kind, lines: Line[]): void {
+		const at = kind === "budget" ? parseMonth(textOf(fm.period)) : "";
+		const counted = kind === "budget" ? lines.filter((l) => takesPart(l, at)) : lines;
+		for (const [key, value] of Object.entries(totalProperties(kind, counted, this.settings.categories))) fm[key] = value;
+	}
+
+	/** Changes one line in a snapshot and in the later forecasts that have the same line. */
+	async changeFromHere(snapshot: Snapshot, line: Line, change: (line: Line) => Line, done: string): Promise<boolean> {
+		return this.changeIn([snapshot, ...laterWith(snapshot, line, this.snapshots("budget"))], line, change, done, 1);
+	}
+
+	/** A line as it is once every write before this moment is done. */
+	async lineNow(snapshot: Snapshot, line: Line): Promise<Line> {
+		await this.writes;
+		return this.index?.get(snapshot.path)?.lines.find((l) => l.key === line.key) ?? line;
+	}
+
+	/** Gives a line the amount it has now in `snapshot` in the later forecasts; the split goes along only when it has one. */
+	async amountToLater(snapshot: Snapshot, line: Line): Promise<boolean> {
+		const now = await this.lineNow(snapshot, line);
+		const split = isSplit(now) && stepOf(now, this.settings.categories) !== "saving" ? { interest: now.interest, repayment: now.repayment } : {};
+		return this.changeIn(laterWith(snapshot, now, this.snapshots("budget")), now, (l) => ({ ...l, cents: now.cents, ...split }), `${now.label}: ${this.money(now.cents)}`, 0);
+	}
+
+	/** Changes the line in each of `list`; `own` of them are the snapshot on screen itself. */
+	private async changeIn(list: Snapshot[], line: Line, change: (line: Line) => Line, done: string, own: number): Promise<boolean> {
+		const edit = (lines: Line[]) => lines.map((l) => (l.key === line.key && l.label === line.label ? change(l) : l));
+		for (const [index, one] of list.entries())
+			if (!(await this.editLines(one.path, edit, undefined, `${line.label} was changed in ${index} of ${list.length} forecasts.`))) return false;
+		const later = list.length - own;
+		new Notice(later ? `${done}, ${own ? "also " : ""}in ${later} later ${later === 1 ? "forecast" : "forecasts"}` : done);
+		return true;
+	}
+
+	/** Makes `snapshot` the forecast that counts from its month; any other complete one for that month becomes a scenario. */
+	makeForecast(snapshot: Snapshot): Promise<boolean> {
+		const status = (path: string, to: Status) => this.app.fileManager.processFrontMatter(this.fileAt(path), (fm: Frontmatter) => void (fm.status = to));
+		return this.report(
+			this.queue(async () => {
+				await status(snapshot.path, "projection");
+				const others = this.snapshots("budget").filter((s) => s.at === snapshot.at && s.status === "projection" && !s.partial && s.path !== snapshot.path);
+				for (const other of others) await status(other.path, "scenario");
+			}),
+			`${snapshot.name} is now the forecast`,
+			"Look at the forecasts of this month: not every one was changed.",
 		);
 	}
 
@@ -370,6 +426,7 @@ export default class MoneySnapshots extends Plugin {
 				const file = this.fileAt(snapshot.path);
 				// The name is the note's title; a `name` property is used only by a note that has one or has no title.
 				let titled = false;
+				const lines = parseLines(await this.app.vault.read(file), snapshot.kind).lines;
 				if (this.app.metadataCache.getFileCache(file)?.frontmatter?.name === undefined)
 					await this.app.vault.process(file, (text) => {
 						const next = withTitle(text, meta.name);
@@ -382,6 +439,8 @@ export default class MoneySnapshots extends Plugin {
 					fm.status = meta.status;
 					if (meta.partial) fm.partial = true;
 					else delete fm.partial;
+					// Another first month can have other lines that take part.
+					if (snapshot.kind === "budget" && meta.at !== snapshot.at) this.writeTotals(fm, snapshot.kind, lines);
 				});
 			}),
 			`${meta.name}: saved`,
@@ -395,7 +454,9 @@ export default class MoneySnapshots extends Plugin {
 			this.queue(async () => {
 				const today = dateKey(new Date());
 				const folder = this.settings.folders[add.kind];
-				const lines = add.from ? copyLines(linesIn(add.from, add.at)) : [];
+				// As the source is now: an amount may have been typed since the dialog opened.
+				const from = add.from && (this.index?.get(add.from.path) ?? add.from);
+				const lines = from ? linesFor(from, add.at) : [];
 				const table = newTable(add.kind, lines);
 				const name = eventSlug(today, this.settings.prefixes[add.kind], add.name);
 				const path = normalizePath(eventPath(folder, name));
@@ -410,7 +471,7 @@ export default class MoneySnapshots extends Plugin {
 						fm[add.kind === "budget" ? "period" : "date"] = add.at;
 						fm.status = add.status;
 						if (add.partial) fm.partial = true;
-						for (const [key, value] of Object.entries(totalProperties(add.kind, lines, this.settings.categories))) fm[key] = value;
+						this.writeTotals(fm, add.kind, lines);
 						applyEventProperties(fm, this.style, categoryOfKind(add.kind), today);
 						markProcessed(fm, folder, today);
 					});

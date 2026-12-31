@@ -83,9 +83,9 @@ const made = await run(async (folder, vault, total) => {
 		"Salary Robin": ["Salary", null, "Payslip", "2026-11-25"],
 		"Salary Sam": ["Salary", null, "Payslip", "2026-11-25"],
 		"Child benefit": ["Allowance", null, "Decision letter", "2026-10-02"],
-		Mortgage: ["Mortgage", "fixed", "Yearly statement of the bank", "2026-12-01", { interest: 72000, repayment: 52000 }],
-		"Home insurance": ["Insurance", "cancellable", "Policy", "2026-09-14"],
-		"Municipal taxes": ["Tax", "fixed", "Assessment 2026", "2026-03-02"],
+		Mortgage: ["Mortgage", "fixed", "Yearly statement of the bank", "2026-12-01", { unit: "Lake street", interest: 72000, repayment: 52000 }],
+		"Home insurance": ["Insurance", "cancellable", "Policy", "2026-09-14", { unit: "Lake street" }],
+		"Municipal taxes": ["Tax", "fixed", "Assessment 2026", "2026-03-02", { unit: "Lake street" }],
 		"Electricity and gas": ["Energy", "fixed", "Contract until June 2027", "2026-12-01"],
 		Water: ["Water", "fixed", "Yearly bill", "2026-08-20"],
 		Internet: ["Internet", "cancellable", "Contract", "2026-12-01"],
@@ -124,14 +124,14 @@ const made = await run(async (folder, vault, total) => {
 		L("Index fund", "Savings", 400),
 		L("Buffer", "Savings", 250),
 		L("Clothes and furniture", "Living", 120, { leeway: "deferrable", sort: "Things", origin: "Average of 2026", checked: "2026-12-01" }),
-		L("Upkeep of the home", "Housing", 175, { leeway: "deferrable", sort: "Upkeep", origin: "One percent of the value a year", checked: "2026-12-01" }),
+		L("Upkeep of the home", "Housing", 175, { unit: "Lake street", leeway: "deferrable", sort: "Upkeep", origin: "One percent of the value a year", checked: "2026-12-01" }),
 		L("Wear of the car", "Transport", 140, { sort: "Depreciation", leeway: "fixed", origin: "Price over ten years", checked: "2026-12-01" }),
 		L("Groceries and fun", "Living", 1350),
 	];
 	const change = (lines, edits, add = [], remove = []) => [...lines.filter((l) => !remove.includes(l.label)).map((l) => (l.label in edits ? { ...l, cents: Math.round(edits[l.label] * 100) } : l)), ...add];
 	const summer = change(base, { "Salary Robin": 3200, "Electricity and gas": 128, Daycare: 590, "Index fund": 300 }, [L("Car loan", "Debts", 189)]);
-	const second = change(base, { "Salary Sam": 1890, "Child benefit": 190, Daycare: 310, "Groceries and fun": 1500, "Index fund": 250 }, [L("Parental leave pay", "Income", 410)], ["Gym"]);
-	const daycare = change(second, { "Salary Sam": 2230, Daycare: 1180, "Index fund": 300 }, [], ["Parental leave pay"]);
+	const second = change(base, { "Salary Sam": 1890, "Child benefit": 190, Daycare: 310, "Groceries and fun": 1500, "Index fund": 250 }, [L("Parental leave pay", "Income", 410), L("Rent of the old flat", "Housing", 640, { unit: "Old flat", sort: "Rent", leeway: "cancellable", origin: "Lease, ends in April", checked: "2026-12-10" })], ["Gym"]);
+	const daycare = change(second, { "Salary Sam": 2230, Daycare: 1180, "Index fund": 300 }, [], ["Parental leave pay", "Rent of the old flat"]);
 	let count = 0;
 	const create = async (kind, name, at, status, lines, partial = false) => {
 		const path = await plugin.createSnapshot({ kind, name, at, status, partial, from: null });
@@ -141,7 +141,7 @@ const made = await run(async (folder, vault, total) => {
 	};
 	await create("budget", "After the summer", "2026-09", "actual", summer);
 	await create("budget", "December 2026", "2026-12", "actual", base);
-	const oneOff = [L("Bonus Robin", "Income", 1200, { sort: "Bonus", origin: "Letter from work", checked: "2026-12-10", once: true }), L("Boiler", "Housing", 3200, { sort: "Upkeep", leeway: "fixed", origin: "Quote", checked: "2026-12-10", once: true, paid: true })];
+	const oneOff = [L("Bonus Robin", "Income", 1200, { sort: "Bonus", origin: "Letter from work", checked: "2026-12-10", once: true }), L("Boiler", "Housing", 3200, { unit: "Lake street", sort: "Upkeep", leeway: "fixed", origin: "Quote", checked: "2026-12-10", once: true, paid: true })];
 	await create("budget", "Second child", "2027-02", "projection", [...second, ...oneOff]);
 	await create("budget", "Both at daycare", "2027-05", "projection", daycare);
 	await create("budget", "Sam back to four days", "2027-02", "scenario", change(second, { "Salary Sam": 2480, Daycare: 620, "Index fund": 400 }));
@@ -302,9 +302,7 @@ await run(() => {
 });
 await shoot("side-by-side");
 
-const second = await run((folder) => window.app.plugins.plugins["money-snapshots"].snapshots("budget").find((s) => s.name === "Second child" && s.path.startsWith(folder))?.path, FOLDER);
-if (!second) throw new Error('The snapshot "Second child" is missing.');
-await show("budget", "snapshots", { budget: second });
+await show("budget", "snapshots", {}, { month: "2027-02", actual: false });
 await shoot("budget-snapshot");
 
 await show("balance", "dashboard");
@@ -334,20 +332,16 @@ await run(() => {
 });
 await shoot("bank-months");
 
-// Budget and actual for November, with Utilities opened.
-const november = await run((folder) => window.app.plugins.plugins["money-snapshots"].bankMonths().find((m) => m.period === "2026-11" && m.path.startsWith(folder))?.path, FOLDER);
-if (!november) throw new Error("The bank month of November is missing.");
-await show("budget", "dashboard", {}, { bank: false, bankMonth: november });
+// The actuals of November next to the forecast, with Utilities opened.
+await show("budget", "snapshots", {}, { month: "2026-11", actual: true });
 await run(() => {
-	const section = [...document.querySelectorAll(".fm-section")].find((el) => el.textContent.startsWith("Budget and actual"));
-	const row = [...section.querySelectorAll(".fm-row-group")].find((el) => el.textContent.includes("Utilities"));
+	const row = [...document.querySelectorAll(".fm-budget-actual .fm-row-group")].find((el) => el.textContent.includes("Utilities"));
 	if (row.querySelector(".fm-toggle").getAttribute("aria-expanded") !== "true") row.click();
 });
 await sleep(300);
 await run(() => {
-	const section = [...document.querySelectorAll(".fm-section")].find((el) => el.textContent.startsWith("Budget and actual"));
 	const cockpit = document.querySelector(".fm-cockpit");
-	cockpit.scrollTop += section.getBoundingClientRect().top - cockpit.getBoundingClientRect().top - 70;
+	cockpit.scrollTop += document.querySelector(".fm-variants").getBoundingClientRect().top - cockpit.getBoundingClientRect().top - 70;
 });
 await shoot("budget-actual");
 }
