@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- *Overview*, the new first tab: Liquidity, Costs and Wealth as large blocks, a year with its months in rows of three and the sum above them, a month in steps (after fixed costs, after living, free) with what it does to your wealth, and the way down to category and line (#33).
+- Optional columns per line: type, leeway (fixed, cancellable, target, deferrable, wealth), source and check date. A line shows whether it is still up to date; what is missing is marked (#33).
+- A mortgage or loan can be split into interest and repayment; only the interest is a cost (#33).
+- One-off lines count only in the first month of their snapshot and are not copied to another month (#33).
+- Upkeep and depreciation count as a cost, and leave the bank only once paid (#33).
+
+### Changed
+
+- The cockpit opens on the overview. In a narrow pane only the open tab shows its name (#33).
+- Budget totals follow a line's labels where it has them; notes without labels keep their totals (#33).
+
 ## [0.4.0] - 2026-12-20
 
 ### Changed

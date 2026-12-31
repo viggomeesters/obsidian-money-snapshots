@@ -78,6 +78,31 @@ const made = await run(async (folder, vault, total) => {
 	await plugin.saveSettings();
 	if (all.length) return { made: 0 };
 	const L = (label, category, amount, extra = {}) => ({ key: label.toLowerCase().replace(/[^a-z0-9]+/g, "-"), label, category, type: "asset", owner: "", cents: Math.round(amount * 100), note: "", cells: [], ...extra });
+	// What each line is, what can be done about it, where it comes from and when it was checked. The gym has no labels yet.
+	const labels = {
+		"Salary Robin": ["Salary", null, "Payslip", "2026-11-25"],
+		"Salary Sam": ["Salary", null, "Payslip", "2026-11-25"],
+		"Child benefit": ["Allowance", null, "Decision letter", "2026-10-02"],
+		Mortgage: ["Mortgage", "fixed", "Yearly statement of the bank", "2026-12-01", { interest: 72000, repayment: 52000 }],
+		"Home insurance": ["Insurance", "cancellable", "Policy", "2026-09-14"],
+		"Municipal taxes": ["Tax", "fixed", "Assessment 2026", "2026-03-02"],
+		"Electricity and gas": ["Energy", "fixed", "Contract until June 2027", "2026-12-01"],
+		Water: ["Water", "fixed", "Yearly bill", "2026-08-20"],
+		Internet: ["Internet", "cancellable", "Contract", "2026-12-01"],
+		"Car insurance and tax": ["Insurance", "fixed", "Policy", "2026-09-14"],
+		"Train pass": ["Travel", "cancellable", "Bank", "2026-12-01"],
+		"Health insurance": ["Insurance", "fixed", "Policy 2026", "2026-02-11"],
+		Daycare: ["Daycare", "fixed", "Contract, two days", "2026-11-30"],
+		Streaming: ["Subscription", "cancellable", "Bank", "2026-12-01"],
+		Phones: ["Subscription", "cancellable", "", ""],
+		"Student loan": ["Loan", "fixed", "Loan statement", "2026-07-15", { interest: 4820 }],
+		"Groceries and fun": ["Groceries", "target", "Our own target", "2026-12-01"],
+	};
+	const label = (lines) =>
+		lines.map((l) => {
+			const [sort, leeway, origin, checked, more = {}] = labels[l.label] ?? [];
+			return sort ? { ...l, sort, leeway, origin, checked, ...more } : l;
+		});
 	const base = [
 		L("Salary Robin", "Income", 3350),
 		L("Salary Sam", "Income", 2480, { note: "four days a week" }),
@@ -98,6 +123,9 @@ const made = await run(async (folder, vault, total) => {
 		L("Student loan", "Debts", 138.2),
 		L("Index fund", "Savings", 400),
 		L("Buffer", "Savings", 250),
+		L("Clothes and furniture", "Living", 120, { leeway: "deferrable", sort: "Things", origin: "Average of 2026", checked: "2026-12-01" }),
+		L("Upkeep of the home", "Housing", 175, { leeway: "deferrable", sort: "Upkeep", origin: "One percent of the value a year", checked: "2026-12-01" }),
+		L("Wear of the car", "Transport", 140, { sort: "Depreciation", leeway: "fixed", origin: "Price over ten years", checked: "2026-12-01" }),
 		L("Groceries and fun", "Living", 1350),
 	];
 	const change = (lines, edits, add = [], remove = []) => [...lines.filter((l) => !remove.includes(l.label)).map((l) => (l.label in edits ? { ...l, cents: Math.round(edits[l.label] * 100) } : l)), ...add];
@@ -108,15 +136,16 @@ const made = await run(async (folder, vault, total) => {
 	const create = async (kind, name, at, status, lines, partial = false) => {
 		const path = await plugin.createSnapshot({ kind, name, at, status, partial, from: null });
 		if (!path) throw new Error(`Could not create ${name}.`);
-		if (!(await plugin.editLines(path, () => lines))) throw new Error(`Could not fill ${name}.`);
+		if (!(await plugin.editLines(path, () => (kind === "budget" ? label(lines) : lines)))) throw new Error(`Could not fill ${name}.`);
 		count++;
 	};
 	await create("budget", "After the summer", "2026-09", "actual", summer);
 	await create("budget", "December 2026", "2026-12", "actual", base);
-	await create("budget", "Second child", "2027-02", "projection", second);
+	const oneOff = [L("Bonus Robin", "Income", 1200, { sort: "Bonus", origin: "Letter from work", checked: "2026-12-10", once: true }), L("Boiler", "Housing", 3200, { sort: "Upkeep", leeway: "fixed", origin: "Quote", checked: "2026-12-10", once: true, paid: true })];
+	await create("budget", "Second child", "2027-02", "projection", [...second, ...oneOff]);
 	await create("budget", "Both at daycare", "2027-05", "projection", daycare);
 	await create("budget", "Sam back to four days", "2027-02", "scenario", change(second, { "Salary Sam": 2480, Daycare: 620, "Index fund": 400 }));
-	const B = (label, type, group, owner, amount, note = "") => L(label, group, amount, { type, owner, note });
+	const B = (label, type, group, owner, amount, note = "") => L(label, group, amount, { type, owner, note, origin: note ? "" : "Bank statement", checked: note ? "" : "2026-12-01" });
 	const balance = (savings, fund, pension, home, mortgage, loan, car) => [
 		B("Savings account", "asset", "Savings", "Both", savings),
 		B("Buffer account", "asset", "Savings", "Both", 4000),
@@ -155,7 +184,7 @@ const made = await run(async (folder, vault, total) => {
 		const wobble = (n) => Math.round(n * (1 + (((index * 7 + n) % 9) - 4) / 100) * 100) / 100;
 		const rows = [];
 		for (const line of budget) {
-			if (line.category === "Living") continue;
+			if (line.category === "Living" || ["Upkeep", "Depreciation"].includes(line.sort)) continue;
 			const amount = ["Utilities", "Transport"].includes(line.category) ? wobble(line.cents / 100) : line.cents / 100;
 			rows.push([line.label, line.category, amount, "", line.key]);
 		}
@@ -214,7 +243,7 @@ async function show(kind, screen, selected = {}, more = {}) {
 	await run(
 		async (kind, screen, selected, more) => {
 			const leaf = window.app.workspace.getLeavesOfType("money-snapshots-cockpit")[0];
-			await leaf.setViewState({ type: "money-snapshots-cockpit", active: true, state: { kind, screen, selected, extra: {}, bank: false, ...more } });
+			await leaf.setViewState({ type: "money-snapshots-cockpit", active: true, state: { kind, screen, selected, extra: {}, overview: false, bank: false, ...more } });
 		},
 		kind,
 		screen,
@@ -238,7 +267,19 @@ async function shoot(name) {
 	console.log(`${name}.png`);
 }
 
+/** A place in the overview, from its top. */
+async function overview(name, nav) {
+	await show("budget", "dashboard", {}, { overview: true, nav });
+	await shoot(name);
+}
+
 async function pictures() {
+await overview("overview-start", {});
+await overview("overview-year", { lens: "liquidity", year: "2027" });
+await overview("overview-month", { lens: "liquidity", year: "2027", month: "2027-02" });
+await overview("overview-costs", { lens: "costs", year: "2027", month: "2027-03" });
+await overview("overview-line", { lens: "liquidity", year: "2027", month: "2027-03", step: "fixed", category: "Housing", line: "mortgage" });
+
 await show("budget", "dashboard");
 await shoot("budget-dashboard");
 

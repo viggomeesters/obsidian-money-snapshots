@@ -47,6 +47,29 @@ The first table with an amount column holds the lines. You can edit it by hand.
 | `Note` | Free text. |
 | `Key` | Keeps a line the same line across snapshots, so its trend survives a new name. Made for you; leave it as it is. |
 
+### Labels
+
+These columns are optional. The plugin adds one to a note only when you fill it in; without them a note reads as before, and the [overview](overview.md) marks what is missing.
+
+| Column | Dutch | Meaning |
+| --- | --- | --- |
+| `Type` | `Soort` | Budget: what sort of line it is within its category, in your own words: salary, allowance, tax refund. A few words do something: `Upkeep` or `Maintenance` (`Onderhoud`) and `Depreciation` (`Afschrijving`) are a cost that leaves the bank only once paid; `Mortgage` or `Loan` (`Hypotheek`, `Lening`) asks for a split. |
+| `Leeway` | `Speelruimte` | Budget: what you can do about it. `fixed` (`ligt vast`), `cancellable` (`opzegbaar`), `target` (`richtbedrag`), `deferrable` (`uitstelbaar`) or `wealth` (`vermogen`). |
+| `Source` | `Bron`, `Herkomst` | Where the amount comes from. `[[Notes]]` and web addresses become links. |
+| `Checked` | `Gecontroleerd` | The day you last saw that it is right: `2026-12-31` or `31-12-2026`. |
+| `Once` | `Eenmalig` | Budget: `yes` (`ja`) for a line that counts only in the first month of the snapshot. |
+| `Paid` | `Betaald` | Budget, upkeep and depreciation only: `yes` (`ja`) when the money really leaves the bank. |
+| `Interest`, `Repayment` | `Rente`, `Aflossing` | Budget: the two parts of a mortgage or loan payment. One of them is enough. |
+
+For assets and debts only `Source` and `Checked` are read; `Type` is asset or debt there.
+
+```markdown
+| Line | Category | Amount | Note | Key | Type | Leeway | Source | Checked | Once | Interest |
+| --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- | ---: |
+| Mortgage | Housing | 1240.00 |  | mortgage | Mortgage | fixed | [[Mortgage offer]] | 2026-12-01 |  | 720.00 |
+| Bonus Robin | Income | 1200.00 |  | bonus-robin | Bonus |  | Letter from work | 2026-12-10 | yes |  |
+```
+
 Columns of your own are kept. A line without a readable amount counts as 0 and is listed at the top of the snapshot.
 
 ## How the sums work
@@ -54,6 +77,7 @@ Columns of your own are kept. A line without a readable amount counts as 0 and i
 - **Income**: lines in a category with the role *income*.
 - **Fixed costs**: lines in a category with the role *expense*, and in any category the settings do not name.
 - **Savings**: what you set aside before living.
+- A line's own labels go first: the leeway `target` moves a cost to living, `wealth` moves it to savings, `deferrable` moves a living line to the costs, and upkeep or depreciation that was not paid stays out. The totals in the properties are those of the snapshot's first month, one-off lines included.
 - **Free for living**: income minus fixed costs and savings.
 - **Left after living budget**: free for living minus the lines with the role *living*, your budget for daily spending.
 - **Net worth**: assets minus debts.
@@ -106,4 +130,4 @@ When you change something in the cockpit, the plugin rewrites the rows you chang
 
 ## What is listed as a problem
 
-A snapshot shows at its top what could not be read: a note without a table of lines, a line without a readable amount (it counts as 0), two lines with the same key, a type that is neither asset nor debt (it counts as an asset), and a `period` or `date` that is no month or date.
+A snapshot shows at its top what could not be read: a note without a table of lines, a line without a readable amount (it counts as 0), two lines with the same key, a type that is neither asset nor debt (it counts as an asset), a `period` or `date` that is no month or date, a leeway or check date the plugin does not know, and interest and repayment that do not fit in the amount.

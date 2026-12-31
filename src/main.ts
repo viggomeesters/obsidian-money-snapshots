@@ -21,6 +21,7 @@ import {
 	kindInText,
 	newTable,
 	parseKind,
+	linesIn,
 	parseLines,
 	sortSnapshots,
 	timeline,
@@ -96,7 +97,7 @@ export default class MoneySnapshots extends Plugin {
 	async openCockpit(kind?: Kind): Promise<void> {
 		const { workspace } = this.app;
 		const leaf = workspace.getLeavesOfType(FINANCE_VIEW)[0] ?? workspace.getLeaf("tab");
-		await leaf.setViewState({ type: FINANCE_VIEW, active: true, state: kind ? { kind } : {} });
+		await leaf.setViewState({ type: FINANCE_VIEW, active: true, state: kind ? { kind, overview: false } : {} });
 		await workspace.revealLeaf(leaf);
 	}
 
@@ -394,7 +395,7 @@ export default class MoneySnapshots extends Plugin {
 			this.queue(async () => {
 				const today = dateKey(new Date());
 				const folder = this.settings.folders[add.kind];
-				const lines = add.from ? copyLines(add.from.lines) : [];
+				const lines = add.from ? copyLines(linesIn(add.from, add.at)) : [];
 				const table = newTable(add.kind, lines);
 				const name = eventSlug(today, this.settings.prefixes[add.kind], add.name);
 				const path = normalizePath(eventPath(folder, name));

@@ -6,6 +6,21 @@
 
 ## See it
 
+![The year on the overview: the sum above, and the months in rows of three with what is left after living; one month is short](docs/images/overview-year.png)
+
+*See the year in rows of three months, and which month falls short.*
+
+<table>
+<tr>
+<td><img src="docs/images/overview-month.png" alt="A month in steps: income, fixed costs, living, what can wait and savings, with what is left after each"></td>
+<td><img src="docs/images/overview-line.png" alt="One line, the mortgage: its amount, source, check date, and its interest and repayment"></td>
+</tr>
+<tr>
+<td><em>Follow a month down to what is free.</em></td>
+<td><em>Know where an amount comes from and whether it still holds.</em></td>
+</tr>
+</table>
+
 ![Snapshots side by side with a scenario as the last column and the Children category opened, with the change from one snapshot to the next under each amount](docs/images/side-by-side.png)
 
 *Put snapshots side by side, add a what-if scenario and open a category to see which line moved.*
@@ -35,14 +50,15 @@ All figures in the screenshots are invented.
 
 You want to know where you stand, not to log every purchase. Twice a year you open a spreadsheet, type in the rent, the insurance and the savings again, and lose the old version. When something big is coming, a new job, a move, a child, you want to see what it does to the month before it happens.
 
-Money Snapshots keeps two things, each on its own tab: your *Monthly budget* (what the month costs) and your *Assets and debts* (what you own and owe). A snapshot is the whole picture at one moment, with a name such as *After the summer* or *Second child*.
+The *Overview* tab brings it together: liquidity, costs and wealth. Under it Money Snapshots keeps two things, each on its own tab: your *Monthly budget* (what the month costs) and your *Assets and debts* (what you own and owe). A snapshot is the whole picture at one moment, with a name such as *After the summer* or *Second child*.
 
+- **You see what is left, in steps.** After fixed costs, after living, and free; next to it what the month really costs, and what it adds to what you own.
 - **You see where the money goes.** Income, fixed costs, savings and what is left for living, per month, with a list of what changed since the previous snapshot.
 - **You can plan ahead.** Make a snapshot for a month that has not come yet and mark it as a projection; the dashboard draws it lighter. When that month arrives, the real one takes its place.
 - **You do it once per change.** A snapshot counts until the next one starts, and a new one begins as a copy of the last, so you only change what differs.
 - **It stays yours.** Every snapshot is an ordinary note with a table. You can read and edit it without this plugin, and nothing leaves your vault.
 
-A third tab, *Bank*, shows what really happened: one note per closed month of bank exports, made by a tool of your own, with its checks, inflow and spending. The budget dashboard puts that month next to the budget that counted in it, per category. Money Snapshots imports nothing itself and is a record-keeping tool; it gives no financial advice.
+The last tab, *Bank*, shows what really happened: one note per closed month of bank exports, made by a tool of your own, with its checks, inflow and spending. The budget dashboard puts that month next to the budget that counted in it, per category. Money Snapshots imports nothing itself and is a record-keeping tool; it gives no financial advice.
 
 ## Get started
 
@@ -50,7 +66,7 @@ Money Snapshots is in Obsidian's [community catalog](https://community.obsidian.
 
 1. Open Settings → Community plugins, turn on community plugins if they are off, and choose **Browse**. Search for **Money Snapshots** and choose **Install**, then **Enable**.
 2. Click the wallet in the ribbon, or run **Money Snapshots: Open cockpit**.
-3. Pick a tab and click **New snapshot**: choose the month (or the date, for assets and debts), give it a name and add your lines.
+3. Pick *Monthly budget* or *Assets and debts* and click **New snapshot**: choose the month (or the date, for assets and debts), give it a name and add your lines.
 
 To install by hand instead of from the catalog, download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/viggomeesters/obsidian-money-snapshots/releases/latest), copy them to `.obsidian/plugins/money-snapshots/` in your vault and enable the plugin under Settings → Community plugins.
 
@@ -60,6 +76,7 @@ Next time, make a new snapshot from the last one and change what differs.
 
 A snapshot is one Markdown note with a `finance` property and a table of lines; the plugin finds these notes wherever they live and writes only the rows you change and the totals. The table is the truth, so you can edit it by hand.
 
+- [Overview](docs/overview.md): liquidity, costs and wealth, how they fit together, and labels per line.
 - [Snapshot notes](docs/snapshot-notes.md): the properties, the table and how the sums work, with an example note.
 - [Bank months](docs/bank-months.md): the note a monthly bank export writes, the bank tab and budget and actual.
 - [Settings](docs/settings.md): folders, currency and your own budget categories.
@@ -69,7 +86,7 @@ A snapshot is one Markdown note with a `finance` property and a table of lines; 
 
 ## Status and privacy
 
-The latest release is 0.4.0; see the [changelog](CHANGELOG.md). Tested on desktop (Linux), not yet on mobile.
+The latest release is 0.4.0; the overview is not released yet. See the [changelog](CHANGELOG.md). Tested on desktop (Linux), not yet on mobile.
 
 Money Snapshots reads the notes in your vault with a snapshot category (`finance-budget`, `finance-balance`, `finance-series`) or a `finance` property (bank months only ever read), and to find them it goes through the list of your Markdown notes. It makes new snapshot notes in the folders you chose and changes a snapshot note, wherever it lives, only when you edit it in the cockpit, through Obsidian's own file API. It also reads `.bubble-vault/profile.toml` when the vault has one, looks through the file list for the vault's status view, and on desktop puts a Finder link with the vault's folder on your disk in a new snapshot note, as other Bubble Vault events have (a profile setting can turn it off). It makes no network requests, collects nothing and has no telemetry.
 

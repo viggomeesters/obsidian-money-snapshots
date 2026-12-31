@@ -1,0 +1,212 @@
+// Three ways to look at the same budget lines, free of Obsidian: liquidity
+// (what leaves the bank), costs (what the month really costs) and wealth (what
+// repayment and deposits add to it), per month and per year. Whole cents.
+import { budgetFor, linesIn, isLoan, isSplit, repaymentOf, roleOf, stepOf, timeline, wearOf, type CategoryRule, type Line, type Snapshot, type Step } from "./model.ts";
+
+/** What one line does in a month. For anything but income: `cash = cost + wealth - reserve`. */
+export interface Effect {
+	line: Line;
+	step: Step;
+	/** Money that comes in (income) or leaves the bank (everything else). */
+	cash: number;
+	cost: number;
+	/** Moved into something you own or off something you owe: repayment, saving, investing. */
+	wealth: number;
+	/** Cost without money leaving the bank yet; negative when a payment uses what was set aside before. */
+	reserve: number;
+}
+
+/**
+ * The effect of every line. A payment for upkeep (or depreciation) is a cost
+ * by itself, unless the same lines also set an amount aside for that: then the
+ * reserve is the cost and the payment only moves money, so nothing counts twice.
+ */
+export function effectsOf(lines: Line[], rules: CategoryRule[]): Effect[] {
+	const reserved = new Set(lines.filter((l) => stepOf(l, rules) === "reserve").map((l) => wearOf(l)));
+	return lines.map((line) => {
+		const step = stepOf(line, rules);
+		const cents = line.cents;
+		if (step === "income") return { line, step, cash: cents, cost: 0, wealth: 0, reserve: 0 };
+		if (step === "saving") return { line, step, cash: cents, cost: 0, wealth: cents, reserve: 0 };
+		if (step === "reserve") return { line, step, cash: 0, cost: cents, wealth: 0, reserve: cents };
+		const wear = wearOf(line);
+		if (wear && reserved.has(wear)) return { line, step, cash: cents, cost: 0, wealth: 0, reserve: -cents };
+		const wealth = repaymentOf(line);
+		return { line, step, cash: cents, cost: cents - wealth, wealth, reserve: 0 };
+	});
+}
+
+export interface Flow {
+	income: number;
+	/** The part of `income` from one-off lines. */
+	oneOff: number;
+	fixed: number;
+	living: number;
+	later: number;
+	saving: number;
+	afterFixed: number;
+	afterLiving: number;
+	/** What is left after everything that is paid: the change of the bank balance. */
+	free: number;
+	/** What the month costs, and its parts. */
+	costs: number;
+	costFixed: number;
+	costLiving: number;
+	costLater: number;
+	/** Upkeep and depreciation that were not paid. */
+	costReserve: number;
+	repayment: number;
+	/** Cost that did not leave the bank, minus payments from what was set aside. */
+	reserve: number;
+	/** `free` + repayment + savings: what the month adds to what you own minus what you owe, before wear. */
+	toWealth: number;
+}
+
+export function flowOf(effects: Effect[]): Flow {
+	const sum = (step: Step, field: "cash" | "cost") => effects.reduce((t, e) => (e.step === step ? t + e[field] : t), 0);
+	const income = sum("income", "cash");
+	const [fixed, living, later, saving] = (["fixed", "living", "later", "saving"] as Step[]).map((s) => sum(s, "cash"));
+	const afterFixed = income - fixed;
+	const afterLiving = afterFixed - living;
+	const free = afterLiving - later - saving;
+	const repayment = effects.reduce((t, e) => (e.step === "saving" ? t : t + e.wealth), 0);
+	return {
+		income,
+		oneOff: effects.reduce((t, e) => (e.step === "income" && e.line.once ? t + e.cash : t), 0),
+		fixed,
+		living,
+		later,
+		saving,
+		afterFixed,
+		afterLiving,
+		free,
+		costs: effects.reduce((t, e) => t + e.cost, 0),
+		costFixed: sum("fixed", "cost"),
+		costLiving: sum("living", "cost"),
+		costLater: sum("later", "cost"),
+		costReserve: sum("reserve", "cost"),
+		repayment,
+		reserve: effects.reduce((t, e) => t + e.reserve, 0),
+		toWealth: free + repayment + saving,
+	};
+}
+
+export interface MonthFlow extends Flow {
+	month: string;
+	/** The snapshot that counts in the month. */
+	snapshot: Snapshot;
+	effects: Effect[];
+}
+
+/** One month, from the snapshot that counts in it; null when none does. */
+export function monthFlow(snapshots: Snapshot[], month: string, rules: CategoryRule[]): MonthFlow | null {
+	const snapshot = budgetFor(snapshots, month);
+	if (!snapshot) return null;
+	const effects = effectsOf(linesIn(snapshot, month), rules);
+	return { month, snapshot, effects, ...flowOf(effects) };
+}
+
+export interface YearFlow {
+	year: string;
+	/** January to December. */
+	months: { month: string; flow: MonthFlow | null }[];
+	/** The sum of the months that have a snapshot. */
+	sum: Flow;
+	/** How many months that are. */
+	counted: number;
+}
+
+export function yearFlow(snapshots: Snapshot[], year: string, rules: CategoryRule[]): YearFlow {
+	const months = Array.from({ length: 12 }, (_, i) => {
+		const month = `${year}-${String(i + 1).padStart(2, "0")}`;
+		return { month, flow: monthFlow(snapshots, month, rules) };
+	});
+	const known = months.map((m) => m.flow).filter((f): f is MonthFlow => f !== null);
+	const sum = flowOf([]);
+	for (const flow of known) for (const key of Object.keys(sum) as (keyof Flow)[]) sum[key] += flow[key];
+	return { year, months, sum, counted: known.length };
+}
+
+/** The years to choose from: from the first snapshot to the last one or this year, whichever is later. */
+export function yearsOf(snapshots: Snapshot[], today: string): string[] {
+	const line = timeline(snapshots.filter((s) => s.kind === "budget" && s.at));
+	if (!line.length) return [];
+	const last = Math.max(Number(line[line.length - 1].at.slice(0, 4)), Number(today.slice(0, 4)));
+	const years: string[] = [];
+	for (let y = Number(line[0].at.slice(0, 4)); y <= last; y++) years.push(String(y).padStart(4, "0"));
+	return years;
+}
+
+// --- Is it still right ---
+
+/** After this many months an amount is due for a new check. */
+export const CHECK_MONTHS = 6;
+
+export type CheckState = "current" | "stale" | "unchecked";
+
+/** Whether the amount was checked in the last half year; a date still to come is no check. */
+export function checkState(line: Line, today: string): CheckState {
+	const checked = line.checked ?? "";
+	if (!checked || checked > today) return "unchecked";
+	const [y, m, d] = today.split("-").map(Number);
+	// The last day of a shorter month stands in for a day it does not have.
+	const month = new Date(Date.UTC(y, m - 1 - CHECK_MONTHS, 1));
+	const days = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 0)).getUTCDate();
+	month.setUTCDate(Math.min(d, days));
+	return checked >= month.toISOString().slice(0, 10) ? "current" : "stale";
+}
+
+export interface LabelGaps {
+	lines: number;
+	/** Costs without a leeway label; income and savings need none. */
+	leeway: number;
+	source: number;
+	unchecked: number;
+	stale: number;
+	/** Mortgages and loans not split into interest and repayment. */
+	split: number;
+}
+
+export function needsLeeway(line: Line, rules: CategoryRule[]): boolean {
+	const role = roleOf(line.category, rules);
+	return !line.leeway && role !== "income" && role !== "savings";
+}
+
+export function needsSplit(line: Line): boolean {
+	return isLoan(line) && !isSplit(line) && line.leeway !== "wealth";
+}
+
+export function labelGaps(lines: Line[], rules: CategoryRule[], today: string): LabelGaps {
+	const count = (test: (line: Line) => boolean) => lines.filter(test).length;
+	return {
+		lines: lines.length,
+		leeway: count((l) => needsLeeway(l, rules)),
+		source: count((l) => !l.origin),
+		unchecked: count((l) => checkState(l, today) === "unchecked"),
+		stale: count((l) => checkState(l, today) === "stale"),
+		split: count(needsSplit),
+	};
+}
+
+// --- Links in a source ---
+
+export interface SourcePart {
+	text: string;
+	/** A note's link path, or a web address. */
+	note?: string;
+	url?: string;
+}
+
+/** The text of a source with its `[[notes]]` and web addresses apart, so they can be opened. */
+export function sourceParts(text: string): SourcePart[] {
+	const parts: SourcePart[] = [];
+	let at = 0;
+	for (const m of text.matchAll(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]|https?:\/\/[^\s)\]]*[^\s)\].,;:]/g)) {
+		if (m.index > at) parts.push({ text: text.slice(at, m.index) });
+		if (m[1]) parts.push({ text: m[2] ?? m[1].split("/").pop() ?? m[1], note: m[1] });
+		else parts.push({ text: m[0].replace(/^https?:\/\//, ""), url: m[0] });
+		at = m.index + m[0].length;
+	}
+	if (at < text.length) parts.push({ text: text.slice(at) });
+	return parts;
+}
