@@ -381,7 +381,10 @@ export class LineModal extends Modal {
 		const saved = await this.plugin.editLines(this.snapshot.path, (lines) => {
 			if (key === null) return [...lines, { ...values, key: newKey(this.label, lines), cells: [] }];
 			if (!lines.some((l) => l.key === key)) throw new Error(`"${this.label}" is no longer in the note.`);
-			return lines.map((l) => (l.key === key ? { ...l, ...values } : l));
+			// Only what was changed in this dialog, so an amount saved in the meantime stays.
+			const opened = this.line as Line;
+			const changed = Object.fromEntries(Object.entries(values).filter(([field, value]) => (value ?? "") !== (opened[field as keyof Line] ?? "")));
+			return lines.map((l) => (l.key === key ? { ...l, ...changed } : l));
 		});
 		this.saving = false;
 		if (saved) this.close();

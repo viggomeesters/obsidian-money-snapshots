@@ -420,6 +420,9 @@ export function parseMonths(text: string): string {
 	return [...new Set(text.split(/[,;\s]+/).map(parseMonth).filter(Boolean))].sort().join(", ");
 }
 
+/** The parts of such a cell that are no month. */
+const unreadMonths = (text: string) => text.split(/[,;\s]+/).filter((m) => m && !parseMonth(m));
+
 const isYes = (text: string) => ["yes", "y", "true", "x", "ja", "j"].includes(text.trim().toLowerCase());
 
 interface FoundTable {
@@ -570,7 +573,7 @@ function readTable(text: string[], kind?: Kind): ReadTable {
 		if (kind === "budget") {
 			if (cell(row, "leeway") && !line.leeway) problems.push(`"${label}" has the leeway "${cell(row, "leeway")}", which is not one of ${LEEWAYS.join(", ")}; it counts as not labelled.`);
 			if (cell(row, "stopped") && !line.stopped) problems.push(`"${label}" has stopped from "${cell(row, "stopped")}", which is no month such as 2027-02; it goes on counting.`);
-			const unread = cell(row, "skipped").split(/[,;\s]+/).filter((m) => m && !parseMonth(m));
+			const unread = unreadMonths(cell(row, "skipped"));
 			if (unread.length) problems.push(`"${label}" skips "${unread.join(", ")}", which is no month such as 2027-02; it counts then.`);
 			for (const field of ["interest", "repayment"] as const) if (cell(row, field) && line[field] === null) problems.push(`"${label}" has no readable ${field}.`);
 			if (!splitFits(line)) problems.push(`The interest and repayment of "${label}" do not fit in its amount and are ignored.`);
@@ -673,7 +676,9 @@ function renderRow(fields: (Field | null)[], line: Line, columns: number, kind: 
 		const old = index < columns ? line.cells[index] : undefined;
 		if (!field) return cleanCell(old ?? "");
 		const value = cleanCell(fieldText(line, field, kind));
-		return old !== undefined && old !== "" && cellValue(old, field, kind) === value ? old : value;
+		if (old !== undefined && old !== "" && cellValue(old, field, kind) === value) return old;
+		// What could not be read as a month stays in the cell.
+		return field === "skipped" && old ? [value, ...unreadMonths(old)].filter(Boolean).join(", ") : value;
 	});
 	// Cells past the last header stay there.
 	cells.push(...line.cells.slice(columns));
@@ -1061,6 +1066,18 @@ export function byUnit(lines: Line[]): { unit: string; lines: Line[] }[] {
 export function priorLines(before: Snapshot, snapshot: Snapshot): Line[] {
 	const month = snapshot.at.slice(0, 7);
 	return before.at.slice(0, 7) === month ? linesIn(before, before.at) : linesIn(before, shiftMonth(month, -1));
+}
+
+/**
+ * What a forecast shown in `month` is compared with: the one that counts with
+ * the month before, any other with the one that counts in the same month.
+ */
+export function comparedWith(shown: Snapshot, month: string, snapshots: Snapshot[]): { snapshot: Snapshot; month: string; lines: Line[] } | null {
+	const counts = budgetFor(snapshots, month);
+	const other = counts !== null && counts.path !== shown.path;
+	const at = other ? month : shiftMonth(month, -1);
+	const snapshot = other ? counts : budgetFor(snapshots, at);
+	return snapshot && { snapshot, month: at, lines: linesIn(snapshot, at) };
 }
 
 export interface BudgetTotals {

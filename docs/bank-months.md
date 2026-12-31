@@ -2,7 +2,7 @@
 
 ![The bank tab: the checks of a month as pass or fail, inflow, spending and the other totals, and the net change per account](images/bank-dashboard.png)
 
-A bank month is one closed month of bank exports, written as a note by another tool (for example a monthly script that reads your bank's CSV). Money Snapshots only reads these notes: it never makes or changes one. They show on the **Bank** tab, and on the *Monthly budget* dashboard under *Budget and actual*.
+A bank month is one closed month of bank exports, written as a note by another tool (for example a monthly script that reads your bank's CSV). Money Snapshots only reads these notes: it never makes or changes one. They show on the **Bank** tab, and on the *Months* tab as the *Actual* of their month.
 
 ## The note
 

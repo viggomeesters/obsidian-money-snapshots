@@ -23,7 +23,7 @@ export function yearBar(parent: HTMLElement, plugin: MoneySnapshots, year: strin
 	const snapshots = plugin.snapshots("budget");
 	const today = dateKey(new Date());
 	const span = yearSpan([...snapshots.map((s) => s.at), ...plugin.bankMonths().map((m) => m.period)], today);
-	const first = span[0] ?? today.slice(0, 4);
+	const first = [span[0] ?? today, today].sort()[0].slice(0, 4);
 	// One year further than the last one, to plan ahead.
 	const last = String(Number(span[span.length - 1] ?? today.slice(0, 4)) + 1);
 	const box = parent.createDiv({ cls: "fm-year" });

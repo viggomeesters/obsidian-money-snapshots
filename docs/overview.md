@@ -48,7 +48,9 @@ The menu of a line (•••) changes more than one month:
 - **Use this amount in later forecasts**.
 - **Belongs to** another home that the category already has. A new home is typed under *Edit* → *Belongs to*.
 
-These also change the later forecasts that hold the same line, by key and name; confirmed ones stay as they were.
+The check box works on this forecast only; after a stop it lets the line count again from this month on, and keeps the months in between off.
+
+The choices in the menu also change the later forecasts that hold the same line, by key and name; confirmed ones stay as they were.
 
 ## How the three fit together
 

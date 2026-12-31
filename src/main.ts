@@ -320,14 +320,14 @@ export default class MoneySnapshots extends Plugin {
 		return run;
 	}
 
-	private async report(work: Promise<unknown>, done?: string): Promise<boolean> {
+	private async report(work: Promise<unknown>, done?: string, failed = "Nothing else was changed."): Promise<boolean> {
 		try {
 			await work;
 			if (done) new Notice(done);
 			return true;
 		} catch (error) {
 			console.error("Money Snapshots:", error);
-			new Notice(`Money Snapshots: ${error instanceof Error ? error.message : "could not save."} Nothing else was changed.`);
+			new Notice(`Money Snapshots: ${error instanceof Error ? error.message : "could not save."} ${failed}`);
 			return false;
 		}
 	}
@@ -343,7 +343,7 @@ export default class MoneySnapshots extends Plugin {
 	 * them now and returns the new ones. Only the table and the totals in the
 	 * properties are rewritten.
 	 */
-	editLines(path: string, change: (lines: Line[]) => Line[], done?: string): Promise<boolean> {
+	editLines(path: string, change: (lines: Line[]) => Line[], done?: string, failed?: string): Promise<boolean> {
 		return this.report(
 			this.queue(async () => {
 				const file = this.fileAt(path);
@@ -366,6 +366,7 @@ export default class MoneySnapshots extends Plugin {
 				}
 			}),
 			done,
+			failed,
 		);
 	}
 
@@ -381,11 +382,15 @@ export default class MoneySnapshots extends Plugin {
 		return this.changeIn([snapshot, ...laterWith(snapshot, line, this.snapshots("budget"))], line, change, done, 1);
 	}
 
+	/** A line as it is once every write before this moment is done. */
+	async lineNow(snapshot: Snapshot, line: Line): Promise<Line> {
+		await this.writes;
+		return this.index?.get(snapshot.path)?.lines.find((l) => l.key === line.key) ?? line;
+	}
+
 	/** Gives a line the amount it has now in `snapshot` in the later forecasts; the split goes along only when it has one. */
 	async amountToLater(snapshot: Snapshot, line: Line): Promise<boolean> {
-		// An amount that was typed just before is saved first.
-		await this.writes;
-		const now = this.snapshots("budget").find((s) => s.path === snapshot.path)?.lines.find((l) => l.key === line.key) ?? line;
+		const now = await this.lineNow(snapshot, line);
 		const split = isSplit(now) && stepOf(now, this.settings.categories) !== "saving" ? { interest: now.interest, repayment: now.repayment } : {};
 		return this.changeIn(laterWith(snapshot, now, this.snapshots("budget")), now, (l) => ({ ...l, cents: now.cents, ...split }), `${now.label}: ${this.money(now.cents)}`, 0);
 	}
@@ -394,24 +399,23 @@ export default class MoneySnapshots extends Plugin {
 	private async changeIn(list: Snapshot[], line: Line, change: (line: Line) => Line, done: string, own: number): Promise<boolean> {
 		const edit = (lines: Line[]) => lines.map((l) => (l.key === line.key && l.label === line.label ? change(l) : l));
 		for (const [index, one] of list.entries())
-			if (!(await this.editLines(one.path, edit))) {
-				if (index) new Notice(`${line.label} was changed in ${index} of ${list.length} forecasts.`);
-				return false;
-			}
+			if (!(await this.editLines(one.path, edit, undefined, `${line.label} was changed in ${index} of ${list.length} forecasts.`))) return false;
 		const later = list.length - own;
 		new Notice(later ? `${done}, ${own ? "also " : ""}in ${later} later ${later === 1 ? "forecast" : "forecasts"}` : done);
 		return true;
 	}
 
-	/** Makes `snapshot` the forecast that counts from its month; the one that counted for that same month becomes a scenario. */
-	makeForecast(snapshot: Snapshot, counted: Snapshot | null): Promise<boolean> {
+	/** Makes `snapshot` the forecast that counts from its month; any other complete one for that month becomes a scenario. */
+	makeForecast(snapshot: Snapshot): Promise<boolean> {
 		const status = (path: string, to: Status) => this.app.fileManager.processFrontMatter(this.fileAt(path), (fm: Frontmatter) => void (fm.status = to));
 		return this.report(
 			this.queue(async () => {
 				await status(snapshot.path, "projection");
-				if (counted && counted.at === snapshot.at) await status(counted.path, "scenario");
+				const others = this.snapshots("budget").filter((s) => s.at === snapshot.at && s.status === "projection" && !s.partial && s.path !== snapshot.path);
+				for (const other of others) await status(other.path, "scenario");
 			}),
 			`${snapshot.name} is now the forecast`,
+			"Look at the forecasts of this month: not every one was changed.",
 		);
 	}
 
@@ -450,7 +454,9 @@ export default class MoneySnapshots extends Plugin {
 			this.queue(async () => {
 				const today = dateKey(new Date());
 				const folder = this.settings.folders[add.kind];
-				const lines = add.from ? linesFor(add.from, add.at) : [];
+				// As the source is now: an amount may have been typed since the dialog opened.
+				const from = add.from && (this.index?.get(add.from.path) ?? add.from);
+				const lines = from ? linesFor(from, add.at) : [];
 				const table = newTable(add.kind, lines);
 				const name = eventSlug(today, this.settings.prefixes[add.kind], add.name);
 				const path = normalizePath(eventPath(folder, name));

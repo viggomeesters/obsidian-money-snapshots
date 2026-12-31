@@ -22,11 +22,11 @@ import {
 	laterWith,
 	linesIn,
 	linesOf,
+	comparedWith,
 	takesPart,
 	withMonth,
 	forecastsOf,
 	nextMonth,
-	shiftMonth,
 	parseAmount,
 	storeAmount,
 	parseKind,
@@ -358,6 +358,7 @@ export class Cockpit {
 	private budgetDashboard(body: HTMLElement, all: Snapshot[]): void {
 		const rules = this.plugin.settings.categories;
 		const snapshots = timeline(all);
+		if (!all.length) return this.empty(body);
 		if (!snapshots.length) {
 			this.noTimeline(body);
 			this.compare(body, snapshots, all);
@@ -1034,9 +1035,9 @@ export class Cockpit {
 		};
 		const show = (s: Snapshot) => this.set({ month, actual: false, selected: { ...this.state.selected, budget: s.path } });
 		if (counts) tile(this.kindOf(counts, month), counts.at === month ? counts.name : `Carried on from ${counts.name}`, left(counts), null, "free after everything", !onActual && shown?.path === counts.path, "", () => show(counts));
-		for (const other of others) tile(this.kindOf(other), other.name, left(other), base === null || other.partial ? null : left(other) - base, other.partial ? "misses lines" : "", !onActual && shown?.path === other.path, "is-other", () => show(other));
 		const passed = month < dateKey(new Date()).slice(0, 7);
-		tile("Actual", bank ? "From the bank" : "", result?.left ?? null, result && base !== null && bank?.complete ? result.left - base : null, bank ? (bank.complete ? "" : "not the whole month yet") : passed ? "no bank export loaded yet" : "after the month is closed", onActual, bank ? "is-actual" : "is-actual is-none", () => this.set({ month, actual: true }));
+		tile("Actual", bank ? "From the bank" : "", result?.left ?? null, result && base !== null && bank?.complete ? result.left - base : null, bank ? (bank.complete ? "" : "not the whole month yet") : passed ? "no bank export loaded yet" : "after the month is closed", onActual, bank ? "is-actual" : "is-actual is-none", () => this.openMonth(month, true));
+		for (const other of others) tile(this.kindOf(other), other.name, left(other), base === null || other.partial ? null : left(other) - base, other.partial ? "misses lines" : "", !onActual && shown?.path === other.path, "is-other", () => show(other));
 		const add = row.createEl("button", { cls: "fm-variant is-new", attr: { type: "button" } });
 		setIcon(add.createSpan(), "plus");
 		add.createSpan({ text: counts ? "Scenario" : "Forecast" });
@@ -1138,7 +1139,7 @@ export class Cockpit {
 		const carried = !!month && month !== selected.at;
 		const counting = selected.path === counts?.path;
 		// A confirmed forecast is not pushed aside by a what-if.
-		if (month && !counting && !selected.partial && !(counts?.at === month && counts.status === "actual")) this.action(actions, "Make this the forecast", "check", () => void this.plugin.makeForecast(selected, counts));
+		if (month && !counting && !selected.partial && !(counts?.at === month && counts.status === "actual")) this.action(actions, "Make this the forecast", "check", () => void this.plugin.makeForecast(selected));
 		if (carried) this.action(actions, "Forecast for this month only", "copy-plus", () => this.newSnapshot(selected, month, false));
 		this.action(actions, "Edit", "pencil", () => new NewSnapshotModal(this.plugin.app, this.plugin, kind, selected, true).open());
 		if (kind === "balance") this.action(actions, "Copy to new", "copy-plus", () => this.newSnapshot(selected));
@@ -1148,10 +1149,9 @@ export class Cockpit {
 
 		// The forecast is compared with the month before, another one of the month with the forecast.
 		const at = month || selected.at;
-		const lastMonth = month ? shiftMonth(month, -1) : "";
-		const versus = month === null ? previousOf(selected, snapshots) : month ? (counting || !counts ? budgetFor(snapshots, lastMonth) : counts) : null;
-		const before = versus;
-		const earlier = !before ? [] : month === null ? before.lines : linesIn(before, before === counts ? at : lastMonth);
+		const compared = month ? comparedWith(selected, month, snapshots) : null;
+		const before = month === null ? previousOf(selected, snapshots) : (compared?.snapshot ?? null);
+		const earlier = compared?.lines ?? before?.lines ?? [];
 		const now = linesIn(selected, at);
 		// The totals of an incomplete snapshot miss lines, so only its lines are compared.
 		const whole = !selected.partial;
@@ -1171,7 +1171,7 @@ export class Cockpit {
 			this.card(cards, "Assets", t.assets, o ? t.assets - o.assets : null, "up");
 			this.card(cards, "Debts", t.debts, o ? t.debts - o.debts : null, "down");
 		}
-		if (before) panel.createDiv({ cls: "fm-muted fm-versus", text: `Changes are compared with ${month === null ? before.name : before === counts && !counting ? `the forecast, ${before.name}` : atLabel(lastMonth, this.plugin.locale)}.` });
+		if (before) panel.createDiv({ cls: "fm-muted fm-versus", text: `Changes are compared with ${!compared ? before.name : compared.month === month ? `the forecast, ${before.name}` : atLabel(compared.month, this.plugin.locale)}.` });
 
 		const old = new Map(earlier.map((l) => [l.key, l]));
 		const sumOf = (items: Line[]) => items.reduce((t, l) => (now.includes(l) ? t + l.cents : t), 0);
@@ -1242,7 +1242,8 @@ export class Cockpit {
 			check.disabled = !month;
 			check.addEventListener("change", () => void this.plugin.editLines(snapshot.path, (lines) => lines.map((l) => (l.key === line.key ? withMonth(l, month, check.checked) : l))));
 		}
-		const edit = () => new LineModal(this.plugin.app, this.plugin, snapshot, line).open();
+		// The line as it is by then: an amount may have been typed since this row was drawn.
+		const edit = () => void this.plugin.lineNow(snapshot, line).then((now) => new LineModal(this.plugin.app, this.plugin, snapshot, now).open());
 		const name = row.createEl("button", { cls: "fm-line-name", attr: { type: "button" } });
 		name.createSpan({ text: line.label });
 		const labels = snapshot.kind === "budget" ? [line.sort, line.leeway ? LEEWAY_LABEL[line.leeway] : "", line.once ? "one-off" : "", !on && !stopped ? "not this month" : "", line.stopped ? `stopped from ${atLabel(line.stopped, this.plugin.locale)}` : "", stepOf(line, this.plugin.settings.categories) === "reserve" ? "not paid, stays out of the totals" : ""] : [];
@@ -1371,12 +1372,12 @@ export class FinanceView extends ItemView {
 		const raw = typeof state === "object" && state !== null ? (state as Record<string, unknown>) : {};
 		const kind = parseKind(raw.kind);
 		if (kind) this.cockpit.state.kind = kind;
-		this.cockpit.state.month = typeof raw.month === "string" && isMonth(raw.month) ? raw.month : null;
+		if ("month" in raw) this.cockpit.state.month = typeof raw.month === "string" && isMonth(raw.month) ? raw.month : null;
 		if (typeof raw.overview === "boolean") this.cockpit.state.overview = raw.overview;
 		if (raw.nav !== undefined) this.cockpit.state.nav = parseNav(raw.nav);
 		if (raw.screen === "dashboard" || raw.screen === "snapshots") this.cockpit.state.screen = raw.screen;
 		if (typeof raw.position === "string") this.cockpit.state.position = raw.position;
-		this.cockpit.state.actual = raw.actual === true;
+		if ("actual" in raw) this.cockpit.state.actual = raw.actual === true;
 		if (typeof raw.bank === "boolean") this.cockpit.state.bank = raw.bank;
 		if (typeof raw.bankMonth === "string") this.cockpit.state.bankMonth = raw.bankMonth;
 		if (typeof raw.extra === "object" && raw.extra !== null) {

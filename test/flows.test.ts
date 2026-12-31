@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { budgetActual, resultOf, toBankMonth } from "../src/bank.ts";
 import { checkState, effectsOf, flowOf, labelGaps, monthFlow, needsSplit, sourceParts, yearFlow, yearSpan, yearsOf, type Flow } from "../src/flows.ts";
-import { budgetTotals, byUnit, compareRows, DEFAULT_CATEGORIES, forecastsOf, laterWith, linesFor, linesIn, linesOf, newTable, parseLines, priorLines, repaymentOf, stepOf, toSnapshot, totalProperties, withMonth, writeLines, type Line, type Snapshot } from "../src/model.ts";
+import { budgetTotals, byUnit, comparedWith, compareRows, DEFAULT_CATEGORIES, forecastsOf, laterWith, linesFor, linesIn, linesOf, newTable, parseLines, priorLines, repaymentOf, stepOf, toSnapshot, totalProperties, withMonth, writeLines, type Line, type Snapshot } from "../src/model.ts";
 
 const RULES = DEFAULT_CATEGORIES;
 const line = (key: string, category: string, cents: number, extra: Partial<Line> = {}): Line => ({ key, label: key, category, type: "asset", owner: "", cents, note: "", cells: [], ...extra });
@@ -325,4 +325,25 @@ test("a column with the same name on assets and debts leaves their lines alone",
 	const balance = snap("2026-12-31", [loan], { kind: "balance" });
 	assert.equal(compareRows([balance]).length, 1);
 	assert.equal(linesFor(balance, "2027-01-31").length, 1);
+});
+
+test("a carried-on month is compared with the month before, a scenario with the forecast", () => {
+	const lines = [line("salary", "Income", 300000), withMonth(line("gym", "Health", 3000), "2027-03", false), line("bonus", "Income", 120000, { once: true })];
+	const january = snap("2027-01", lines, { status: "projection" });
+	const what = snap("2027-03", lines, { status: "scenario", path: "what-if.md" });
+	const keys = (shown: Snapshot, month: string) => {
+		const found = comparedWith(shown, month, [january, what]);
+		return found && [found.month, found.lines.map((l) => l.key)];
+	};
+	assert.deepEqual(keys(january, "2027-02"), ["2027-01", ["salary", "gym", "bonus"]]);
+	assert.deepEqual(keys(january, "2027-03"), ["2027-02", ["salary", "gym"]]);
+	assert.deepEqual(keys(january, "2027-04"), ["2027-03", ["salary"]]);
+	assert.deepEqual(keys(what, "2027-03"), ["2027-03", ["salary"]]);
+	assert.equal(keys(january, "2027-01"), null);
+});
+
+test("what could not be read among the skipped months stays in the note", () => {
+	const text = "| Line | Category | Amount | Note | Key | Skipped |\n| --- | --- | ---: | --- | --- | --- |\n| Rent | Housing | 1000.00 |  | rent | 2027-02, summer |\n";
+	const lines = parseLines(text, "budget").lines.map((l) => withMonth(l, "2027-04", false));
+	assert.match(writeLines(text, "budget", lines), /\| 2027-02, 2027-04, summer \|/);
 });
