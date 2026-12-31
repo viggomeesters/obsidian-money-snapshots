@@ -21,6 +21,9 @@ import {
 	kindInText,
 	newTable,
 	parseKind,
+	hasStopped,
+	text as textOf,
+	laterWith,
 	linesIn,
 	parseLines,
 	sortSnapshots,
@@ -350,7 +353,9 @@ export default class MoneySnapshots extends Plugin {
 					return writeLines(text, kind, lines, this.style.activityHeading);
 				});
 				await this.app.fileManager.processFrontMatter(file, (fm: Frontmatter) => {
-					for (const [key, value] of Object.entries(totalProperties(kind, lines, this.settings.categories))) fm[key] = value;
+					// The totals are those of the snapshot's first month, in which a line may already have stopped.
+					const at = kind === "budget" ? textOf(fm.period).slice(0, 7) : "";
+					for (const [key, value] of Object.entries(totalProperties(kind, lines.filter((l) => !hasStopped(l, at)), this.settings.categories))) fm[key] = value;
 				});
 				const old = this.index?.get(path);
 				if (this.index && old) {
@@ -361,6 +366,15 @@ export default class MoneySnapshots extends Plugin {
 			}),
 			done,
 		);
+	}
+
+	/** Changes one line in a snapshot and in the later projections that have the same line. */
+	async changeFromHere(snapshot: Snapshot, line: Line, change: (line: Line) => Line, done: string): Promise<boolean> {
+		const later = laterWith(snapshot, line, this.snapshots("budget"));
+		const edit = (lines: Line[]) => lines.map((l) => (l.key === line.key && l.label === line.label ? change(l) : l));
+		for (const one of [snapshot, ...later]) if (!(await this.editLines(one.path, edit))) return false;
+		new Notice(later.length ? `${done}, also in ${later.length} later ${later.length === 1 ? "projection" : "projections"}` : done);
+		return true;
 	}
 
 	/** Changes a snapshot's name, month or date, status and whether it is incomplete. */

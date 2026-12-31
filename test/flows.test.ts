@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { budgetActual, toBankMonth } from "../src/bank.ts";
 import { checkState, effectsOf, flowOf, labelGaps, monthFlow, needsSplit, sourceParts, yearFlow, yearsOf, type Flow } from "../src/flows.ts";
-import { budgetTotals, DEFAULT_CATEGORIES, linesIn, newTable, parseLines, priorLines, repaymentOf, stepOf, toSnapshot, totalProperties, writeLines, type Line, type Snapshot } from "../src/model.ts";
+import { budgetTotals, byUnit, DEFAULT_CATEGORIES, laterWith, linesIn, newTable, parseLines, priorLines, repaymentOf, stepOf, toSnapshot, totalProperties, writeLines, type Line, type Snapshot } from "../src/model.ts";
 
 const RULES = DEFAULT_CATEGORIES;
 const line = (key: string, category: string, cents: number, extra: Partial<Line> = {}): Line => ({ key, label: key, category, type: "asset", owner: "", cents, note: "", cells: [], ...extra });
@@ -215,4 +215,40 @@ test("a new column leaves cells past the last header where they are", () => {
 	const written = writeLines(text, "budget", lines.map((l) => (l.key === "gym" ? { ...l, leeway: "cancellable" as const } : l)));
 	assert.match(written, /\| rent \| {2}\| extra \| more \|/);
 	assert.equal(parseLines(written, "budget").lines[0].leeway ?? "", "");
+});
+
+test("a line that stopped counts until the month before", () => {
+	const gym = line("gym", "Health", 3000, { stopped: "2027-03" });
+	const january = snap("2027-01", [line("salary", "Income", 300000), gym]);
+	const costs = (month: string) => monthFlow([january], month, RULES)?.costs;
+	assert.deepEqual([costs("2027-01"), costs("2027-02"), costs("2027-03"), costs("2027-12")], [3000, 3000, 0, 0]);
+	// The year adds up what was paid.
+	assert.equal(yearFlow([january], "2027", RULES).sum.costs, 6000);
+	// Stopped in the snapshot's first month: it stays in the note and counts nowhere.
+	assert.deepEqual(linesIn(snap("2027-03", [gym]), "2027-03"), []);
+});
+
+test("home and stop month are optional columns, in English and Dutch", () => {
+	const dutch = "| Line | Category | Amount | Note | Key | Woning | Gestopt |\n| --- | --- | ---: | --- | --- | --- | --- |\n| Rent | Housing | 1000.00 |  | rent | Old street | 02-2027 |\n| Gas | Housing | 90.00 |  | gas | New street | soon |\n";
+	const { lines, problems } = parseLines(dutch, "budget");
+	assert.deepEqual([lines[0].unit, lines[0].stopped, lines[1].stopped], ["Old street", "2027-02", ""]);
+	assert.equal(problems.length, 1);
+	assert.equal(writeLines(dutch, "budget", lines), dutch);
+	const old = "| Line | Category | Amount | Note | Key |\n| --- | --- | ---: | --- | --- |\n| Rent | Housing | 1000.00 |  | rent |\n";
+	const written = writeLines(old, "budget", parseLines(old, "budget").lines.map((l) => ({ ...l, unit: "Old street", stopped: "2027-04" })));
+	assert.match(written, /\| For \| Stopped \|/);
+	assert.deepEqual(parseLines(written, "budget").lines.map((l) => [l.unit, l.stopped]), [["Old street", "2027-04"]]);
+});
+
+test("lines per home, those without one last", () => {
+	const groups = byUnit([line("a", "Housing", 1), line("b", "Housing", 2, { unit: "New street" }), line("c", "Housing", 3, { unit: "new street" }), line("d", "Housing", 4, { unit: "Old street" })]);
+	assert.deepEqual(groups.map((g) => [g.unit, g.lines.map((l) => l.key)]), [["New street", ["b", "c"]], ["Old street", ["d"]], ["", ["a"]]]);
+});
+
+test("a change from here on reaches later projections with the same line, by key and name", () => {
+	const gym = line("gym", "Health", 3000);
+	const from = snap("2027-01", [gym]);
+	const all = [from, snap("2026-12", [gym]), snap("2027-02", [gym], { status: "projection" }), snap("2027-03", [{ ...gym, label: "Another gym" }], { status: "projection" }), snap("2027-04", [gym]), snap("2027-05", [gym], { status: "scenario" }), snap("2027-06", [gym], { status: "projection" })];
+	assert.deepEqual(laterWith(from, gym, all).map((s) => s.at), ["2027-02", "2027-06"]);
+	assert.deepEqual(laterWith({ ...from, status: "scenario" }, gym, all), []);
 });

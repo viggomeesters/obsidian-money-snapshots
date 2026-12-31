@@ -1,5 +1,5 @@
 import { Modal, Notice, Setting, type App } from "obsidian";
-import { atLabel, cleanCell, dateKey, isDate, isMonth, KIND_INFO, LEEWAY_LABEL, LEEWAYS, linesIn, newKey, nextMonth, parseAmount, parseLeeway, parseStatus, storeAmount, type Kind, type Leeway, type Line, type PositionType, type Snapshot, type Status } from "./model.ts";
+import { atLabel, cleanCell, dateKey, isDate, isMonth, KIND_INFO, LEEWAY_LABEL, LEEWAYS, linesIn, newKey, nextMonth, parseAmount, parseLeeway, parseMonth, parseStatus, storeAmount, type Kind, type Leeway, type Line, type PositionType, type Snapshot, type Status } from "./model.ts";
 import type MoneySnapshots from "./main.ts";
 
 function onEnter(input: HTMLInputElement, run: () => void): void {
@@ -30,6 +30,8 @@ export class NewSnapshotModal extends Modal {
 		private readonly from: Snapshot | null,
 		private readonly edit = false,
 		private readonly onCreated?: (path: string) => void,
+		/** New: the month to start with. */
+		at?: string,
 	) {
 		super(app);
 		const today = dateKey(new Date());
@@ -42,7 +44,7 @@ export class NewSnapshotModal extends Modal {
 		} else {
 			const month = today.slice(0, 7);
 			// A new budget starts the month after the one it copies, when that is still ahead.
-			this.at = kind === "budget" ? (from && from.at >= month ? nextMonth(from.at) : month) : today;
+			this.at = at ? at : kind === "budget" ? (from && from.at >= month ? nextMonth(from.at) : month) : today;
 			this.status = kind === "budget" && this.at > month ? "projection" : "actual";
 			this.name = atLabel(this.at, plugin.locale);
 		}
@@ -147,6 +149,8 @@ export class LineModal extends Modal {
 	private leeway: Leeway | null;
 	private origin: string;
 	private checked: string;
+	private unit: string;
+	private stopped: string;
 	private once: boolean;
 	private paid: boolean;
 	private interest: string;
@@ -170,6 +174,8 @@ export class LineModal extends Modal {
 		this.leeway = line?.leeway ?? null;
 		this.origin = line?.origin ?? "";
 		this.checked = line?.checked ?? "";
+		this.unit = line?.unit ?? "";
+		this.stopped = line?.stopped ?? "";
 		this.once = line?.once ?? false;
 		this.paid = line?.paid ?? false;
 		const part = (cents: number | null | undefined) => (cents === null || cents === undefined ? "" : storeAmount(cents));
@@ -266,6 +272,25 @@ export class LineModal extends Modal {
 			});
 		if (kind !== "budget") return;
 		new Setting(el)
+			.setName("Belongs to")
+			.setDesc("A home, a car or a person. The lines of a category are then summed per one.")
+			.addText((text) => {
+				const list = el.createEl("datalist", { attr: { id: "fm-unit-options" } });
+				const used = this.plugin.snapshots("budget").flatMap((s) => s.lines.map((l) => l.unit ?? ""));
+				for (const option of new Set(used.filter(Boolean))) list.createEl("option", { attr: { value: option } });
+				text.inputEl.setAttribute("list", "fm-unit-options");
+				text.setValue(this.unit).onChange((value) => (this.unit = cleanCell(value)));
+				onEnter(text.inputEl, submit);
+			});
+		new Setting(el)
+			.setName("Stopped from")
+			.setDesc("The first month it no longer counts. Empty when it goes on.")
+			.addText((text) => {
+				text.inputEl.type = "month";
+				text.setValue(this.stopped).onChange((value) => (this.stopped = parseMonth(value)));
+				onEnter(text.inputEl, submit);
+			});
+		new Setting(el)
 			.setName("Leeway")
 			.setDesc("What you can do about it.")
 			.addDropdown((dropdown) => {
@@ -326,7 +351,7 @@ export class LineModal extends Modal {
 			return;
 		}
 		const key = this.line?.key ?? null;
-		const values = { label: this.label, category: this.category, type: this.type, owner: this.owner, cents, note: this.note, sort: this.sort, leeway: this.leeway, origin: this.origin, checked: this.checked, once: this.once, paid: this.paid, interest, repayment };
+		const values = { label: this.label, category: this.category, type: this.type, owner: this.owner, cents, note: this.note, sort: this.sort, leeway: this.leeway, origin: this.origin, checked: this.checked, unit: this.unit, stopped: this.stopped, once: this.once, paid: this.paid, interest, repayment };
 		this.saving = true;
 		const saved = await this.plugin.editLines(this.snapshot.path, (lines) => {
 			if (key === null) return [...lines, { ...values, key: newKey(this.label, lines), cells: [] }];

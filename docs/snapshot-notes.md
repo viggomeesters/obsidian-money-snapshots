@@ -57,6 +57,8 @@ These columns are optional. The plugin adds one to a note only when you fill it 
 | `Leeway` | `Speelruimte` | Budget: what you can do about it. `fixed` (`ligt vast`), `cancellable` (`opzegbaar`), `target` (`richtbedrag`), `deferrable` (`uitstelbaar`) or `wealth` (`vermogen`). |
 | `Source` | `Bron`, `Herkomst` | Where the amount comes from. `[[Notes]]` and web addresses become links. |
 | `Checked` | `Gecontroleerd` | The day you last saw that it is right: `2026-12-31` or `31-12-2026`. |
+| `For` | `Woning`, `Huis`, `Voor` | Budget: the home, car or person a line belongs to. As soon as one line of a category has it, the category shows a sum per home. |
+| `Stopped` | `Gestopt` | Budget: the first month the line no longer counts, such as `2027-02`. It stays in the note, struck through on the screen. |
 | `Once` | `Eenmalig` | Budget: `yes` (`ja`) for a line that counts only in the first month of the snapshot. |
 | `Paid` | `Betaald` | Budget, upkeep and depreciation only: `yes` (`ja`) when the money really leaves the bank. |
 | `Interest`, `Repayment` | `Rente`, `Aflossing` | Budget: the two parts of a mortgage or loan payment. One of them is enough. |

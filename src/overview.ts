@@ -1,7 +1,7 @@
 import { setIcon, type App } from "obsidian";
 import { CHECK_MONTHS, checkState, labelGaps, monthFlow, needsLeeway, needsSplit, sourceParts, yearFlow, yearsOf, type Effect, type Flow, type MonthFlow } from "./flows.ts";
 import { LineModal } from "./modals.ts";
-import { atLabel, balanceTotals, byCategory, categoryOrder, currentOf, dateKey, isMonth, isLoan, isSplit, LEEWAY_LABEL, repaymentOf, splitFits, shiftMonth, timeline, wearOf, type Kind, type Line, type PositionType, type Snapshot, type Step } from "./model.ts";
+import { atLabel, balanceTotals, byCategory, byUnit, categoryOrder, currentOf, dateKey, hasStopped, isMonth, isLoan, isSplit, LEEWAY_LABEL, repaymentOf, splitFits, shiftMonth, timeline, wearOf, type Kind, type Line, type PositionType, type Snapshot, type Step } from "./model.ts";
 import type MoneySnapshots from "./main.ts";
 
 /** The three ways to look at the same money. */
@@ -158,7 +158,7 @@ export class Overview {
 	/** The way back up, the title and the tools of a screen. */
 	private head(el: HTMLElement, title: string, hint?: string): HTMLElement {
 		const nav = this.nav;
-		const crumbs = el.createEl("nav", { cls: "fm-crumbs", attr: { "aria-label": "Where you are" } });
+		const crumbs = el.createEl("nav", { cls: "fm-crumbs" });
 		const crumb = (label: string, to: Nav) => {
 			const button = crumbs.createEl("button", { cls: "fm-crumb", text: label, attr: { type: "button" } });
 			button.addEventListener("click", () => this.go(to));
@@ -186,7 +186,7 @@ export class Overview {
 
 	/** Earlier and later, and the other way to look at the same time. */
 	private tools(el: HTMLElement, lens: "liquidity" | "costs", before: Partial<Nav> | null, after: Partial<Nav> | null, unit: string): void {
-		const lenses = el.createDiv({ cls: "fm-screens", attr: { role: "group", "aria-label": "Perspective" } });
+		const lenses = el.createDiv({ cls: "fm-screens", attr: { role: "group" } });
 		for (const one of ["liquidity", "costs"] as const) {
 			const button = lenses.createEl("button", { cls: ["fm-screen", one === lens ? "is-active" : ""], text: LENS_INFO[one].label, attr: { type: "button", "aria-pressed": String(one === lens) } });
 			button.addEventListener("click", () => this.to({ lens: one, step: null, category: null, line: null }));
@@ -431,13 +431,22 @@ export class Overview {
 		const found = key === null ? undefined : group?.lines.find((l) => l.key === key);
 		if (key !== null) {
 			this.head(el, found?.label ?? "No longer here", month);
-			if (!found) return this.nothing(el, flow.snapshot.lines.some((l) => l.key === key) ? `This one-off line counts only in ${atLabel(flow.snapshot.at, this.plugin.locale)}.` : "This line is no longer in the snapshot.");
+			if (!found) return this.nothing(el, flow.snapshot.lines.some((l) => l.key === key && hasStopped(l, flow.month)) ? "This line has stopped and no longer counts in this month." : flow.snapshot.lines.some((l) => l.key === key) ? `This one-off line counts only in ${atLabel(flow.snapshot.at, this.plugin.locale)}.` : "This line is no longer in the snapshot.");
 			return this.detail(el, flow.snapshot, found, byLine.get(found) ?? null);
 		}
 		this.head(el, category || "No category", `${this.money(group?.cents ?? 0)} · ${month}`);
 		if (!group) return this.nothing(el, `Nothing here in ${month}.`);
-		const list = el.createDiv({ cls: "fm-rows" });
-		for (const line of [...group.lines].sort((a, b) => b.cents - a.cents)) this.lineRow(list, line, amount(byLine.get(line) as Effect), true);
+		const units = byUnit(group.lines);
+		for (const part of units) {
+			// One sum per home, as soon as a line says which home it belongs to.
+			if (units.length > 1 || part.unit) {
+				const title = el.createEl("h3", { cls: "fm-over-sub" });
+				title.createSpan({ text: part.unit || "Not assigned" });
+				title.createSpan({ cls: "fm-over-sum", text: this.money(part.lines.reduce((t, l) => t + amount(byLine.get(l) as Effect), 0)) });
+			}
+			const list = el.createDiv({ cls: "fm-rows" });
+			for (const line of [...part.lines].sort((a, b) => b.cents - a.cents)) this.lineRow(list, line, amount(byLine.get(line) as Effect), true);
+		}
 	}
 
 	private count(n: number, word: string): string {
@@ -486,6 +495,7 @@ export class Overview {
 		fact("Last checked", line.checked ? atLabel(line.checked, this.plugin.locale) : "", "Never");
 		if (effect) {
 			fact("Category", line.category);
+			if (line.unit) fact("Belongs to", line.unit);
 			fact("Type", line.sort ?? "");
 			if (line.leeway || needsLeeway(line, this.rules)) fact("Leeway", line.leeway ? LEEWAY_LABEL[line.leeway] : "", "No label");
 			// On plain savings an interest column is the note's own, such as a rate, and counts for nothing.
@@ -497,7 +507,7 @@ export class Overview {
 				fact("Repayment", `${this.money(repaid)} · lowers your debt, no cost`);
 			} else if (needsSplit(line, this.rules)) fact("Interest and repayment", "", "Not split: the whole amount counts as a cost");
 			fact("Counts in", this.countsIn(line, effect));
-			fact("Repeats", line.once ? `One-off, only in ${atLabel(snapshot.at, this.plugin.locale)}` : "Every month until a next snapshot");
+			fact("Repeats", line.once ? `One-off, only in ${atLabel(snapshot.at, this.plugin.locale)}` : line.stopped ? `Every month, stopped from ${atLabel(line.stopped, this.plugin.locale)}` : "Every month until a next snapshot");
 		} else {
 			fact("Group", line.category);
 			fact("Owner", line.owner);

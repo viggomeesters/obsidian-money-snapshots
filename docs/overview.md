@@ -30,6 +30,20 @@ The months stand in rows of three, with the sum of the year above them. Each sho
 
 What is left at the end is **Free**: the change of your bank balance. Below it stands what the month does to your wealth: repayment, savings and what is left on the bank.
 
+## Changing a month
+
+![February on the snapshots screen: the year as twelve months above it, and housing costs with a sum per home](images/budget-snapshot.png)
+
+*Monthly budget* → *Snapshots* shows the year as twelve blocks, January to December, each with what is left after living. A dot marks a month in which a new snapshot starts; the months after it carry on from it. A change in such a month therefore changes the snapshot itself; *New snapshot from this month* starts a new one there.
+
+The menu of a line (•••) changes it from the month on screen:
+
+- **Stops from** this month, or **Last payment in** this month. The line stays in sight, struck through, and **Counts again** takes it back.
+- **Use this amount in later projections**, when a later one has another amount.
+- **Belongs to** another home that the category already has. A new home is typed under *Edit* → *Belongs to*.
+
+Each of these also changes the later projections that hold the same line, by key and name; actual snapshots after it stay as they were.
+
 ## How the three fit together
 
 ![March by its costs, with the way from costs to what leaves the bank](images/overview-costs.png)

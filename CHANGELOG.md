@@ -11,11 +11,15 @@ All notable changes to this project are documented here. The format follows [Kee
 - A mortgage or loan can be split into interest and repayment; only the interest is a cost (#33).
 - One-off lines count only in the first month of their snapshot and are not copied to another month (#33).
 - Upkeep and depreciation count as a cost, and leave the bank only once paid (#33).
+- The snapshots screen shows the budget as a year of twelve months, January to December, that stay in place; every month can be opened, also one that carries on from an earlier snapshot (#35).
+- A line can belong to a home, a car or a person; its category then shows a sum per one (#35).
+- A line can stop from a month. The menu of a line does this, and takes over a new amount, in all later projections at once (#35).
 
 ### Changed
 
 - The cockpit opens on the overview. In a narrow pane only the open tab shows its name (#33).
 - Budget totals follow a line's labels where it has them; notes without labels keep their totals (#33).
+- Larger amounts and text, which follow the text size of Obsidian. Snapshots are listed oldest first, and a month is compared with the month before it (#35).
 
 ## [0.4.0] - 2026-12-20
 

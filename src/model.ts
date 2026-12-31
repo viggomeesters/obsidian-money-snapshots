@@ -39,6 +39,10 @@ export interface Line {
 	origin?: string;
 	/** The day the amount was last checked, `YYYY-MM-DD`; empty when never. */
 	checked?: string;
+	/** Budget: the home, car or person the line belongs to; lines of one category are summed per one. */
+	unit?: string;
+	/** Budget: the first month it no longer counts, `YYYY-MM`; empty when it goes on. */
+	stopped?: string;
 	/** Budget: counts only in the first month of its snapshot. */
 	once?: boolean;
 	/** Budget, upkeep and depreciation only: money really left the bank for it. */
@@ -239,7 +243,7 @@ export function categoryIndex(category: string, rules: CategoryRule[]): number {
 
 // --- The table of lines ---
 
-type Field = "label" | "category" | "type" | "owner" | "amount" | "note" | "key" | "leeway" | "source" | "checked" | "once" | "paid" | "interest" | "repayment";
+type Field = "label" | "category" | "type" | "owner" | "amount" | "note" | "key" | "leeway" | "source" | "checked" | "unit" | "stopped" | "once" | "paid" | "interest" | "repayment";
 
 const HEADER_FIELD: Record<string, Field> = {
 	line: "label",
@@ -273,6 +277,16 @@ const HEADER_FIELD: Record<string, Field> = {
 	"last checked": "checked",
 	gecontroleerd: "checked",
 	"laatst gecontroleerd": "checked",
+	for: "unit",
+	voor: "unit",
+	home: "unit",
+	house: "unit",
+	huis: "unit",
+	woning: "unit",
+	stopped: "stopped",
+	"stopped from": "stopped",
+	gestopt: "stopped",
+	"gestopt vanaf": "stopped",
 	once: "once",
 	"one-off": "once",
 	eenmalig: "once",
@@ -306,10 +320,12 @@ const COLUMNS: Record<Kind, { field: Field; header: string }[]> = {
 /** Columns a table gets only when a line has something to put in them. */
 const OPTIONAL_COLUMNS: Record<Kind, { field: Field; header: string }[]> = {
 	budget: [
+		{ field: "unit", header: "For" },
 		{ field: "type", header: "Type" },
 		{ field: "leeway", header: "Leeway" },
 		{ field: "source", header: "Source" },
 		{ field: "checked", header: "Checked" },
+		{ field: "stopped", header: "Stopped" },
 		{ field: "once", header: "Once" },
 		{ field: "paid", header: "Paid" },
 		{ field: "interest", header: "Interest" },
@@ -382,6 +398,16 @@ export function parseDay(text: string): string {
 	const m = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(raw);
 	const day = m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : raw;
 	return isDate(day) ? day : "";
+}
+
+/** `2027-02`, also from `02-2027` or a whole date; empty when it is no month. */
+export function parseMonth(text: string): string {
+	const raw = text.trim();
+	const day = parseDay(raw);
+	if (day) return day.slice(0, 7);
+	const m = /^(\d{1,2})-(\d{4})$/.exec(raw);
+	const month = m ? `${m[2]}-${m[1].padStart(2, "0")}` : raw;
+	return isMonth(month) ? month : "";
 }
 
 const isYes = (text: string) => ["yes", "y", "true", "x", "ja", "j"].includes(text.trim().toLowerCase());
@@ -520,6 +546,8 @@ function readTable(text: string[], kind?: Kind): ReadTable {
 			leeway: parseLeeway(cell(row, "leeway")),
 			origin: cell(row, "source"),
 			checked: parseDay(cell(row, "checked")),
+			unit: cell(row, "unit"),
+			stopped: parseMonth(cell(row, "stopped")),
 			once: isYes(cell(row, "once")),
 			paid: isYes(cell(row, "paid")),
 			interest: parseAmount(cell(row, "interest")),
@@ -530,6 +558,7 @@ function readTable(text: string[], kind?: Kind): ReadTable {
 		if (kind && cell(row, "checked") && !line.checked) problems.push(`"${label}" has the check date "${cell(row, "checked")}", which is no date such as 2026-12-31; it counts as not checked.`);
 		if (kind === "budget") {
 			if (cell(row, "leeway") && !line.leeway) problems.push(`"${label}" has the leeway "${cell(row, "leeway")}", which is not one of ${LEEWAYS.join(", ")}; it counts as not labelled.`);
+			if (cell(row, "stopped") && !line.stopped) problems.push(`"${label}" has stopped from "${cell(row, "stopped")}", which is no month such as 2027-02; it goes on counting.`);
 			for (const field of ["interest", "repayment"] as const) if (cell(row, field) && line[field] === null) problems.push(`"${label}" has no readable ${field}.`);
 			if (!splitFits(line)) problems.push(`The interest and repayment of "${label}" do not fit in its amount and are ignored.`);
 		}
@@ -573,6 +602,10 @@ function fieldText(line: Line, field: Field, kind: Kind): string {
 			return line.origin ?? "";
 		case "checked":
 			return line.checked ?? "";
+		case "unit":
+			return line.unit ?? "";
+		case "stopped":
+			return line.stopped ?? "";
 		case "once":
 		case "paid":
 			return line[field] ? "yes" : "";
@@ -597,6 +630,8 @@ function cellValue(cell: string, field: Field, kind: Kind): string {
 			return parseLeeway(cell) ?? "";
 		case "checked":
 			return parseDay(cell);
+		case "stopped":
+			return parseMonth(cell);
 		case "once":
 		case "paid":
 			return isYes(cell) ? "yes" : "";
@@ -932,9 +967,32 @@ export function stepOf(line: Line, rules: CategoryRule[]): Step {
 	return role === "living" || line.leeway === "target" ? "living" : "fixed";
 }
 
-/** The lines of a snapshot that count in `month`: a one-off counts only in the snapshot's first month. */
+/** Whether a line no longer counts in `month`. */
+export function hasStopped(line: Line, month: string): boolean {
+	return !!line.stopped && !!month && line.stopped <= month;
+}
+
+/** The lines of a snapshot that count in `month`: a one-off only in the snapshot's first month, a line that stopped only before that. */
 export function linesIn(snapshot: Snapshot, month: string): Line[] {
-	return month === snapshot.at ? snapshot.lines : snapshot.lines.filter((l) => !l.once);
+	return snapshot.lines.filter((l) => (month === snapshot.at || !l.once) && !hasStopped(l, month));
+}
+
+/** The later projections with the same line, by key and name: where a change from here on has to be made as well. */
+export function laterWith(snapshot: Snapshot, line: Line, snapshots: Snapshot[]): Snapshot[] {
+	if (snapshot.status === "scenario" || snapshot.partial || !snapshot.at) return [];
+	return timeline(snapshots).filter((s) => s.kind === snapshot.kind && s.status === "projection" && s.at > snapshot.at && s.lines.some((l) => l.key === line.key && l.label === line.label));
+}
+
+/** The lines per home, car or person, in the order they appear; those without one last. */
+export function byUnit(lines: Line[]): { unit: string; lines: Line[] }[] {
+	const groups = new Map<string, { unit: string; lines: Line[] }>();
+	for (const line of lines) {
+		const unit = line.unit ?? "";
+		const group = groups.get(unit.toLowerCase());
+		if (group) group.lines.push(line);
+		else groups.set(unit.toLowerCase(), { unit, lines: [line] });
+	}
+	return [...groups.values()].sort((a, b) => Number(!a.unit) - Number(!b.unit));
 }
 
 /**
@@ -944,7 +1002,7 @@ export function linesIn(snapshot: Snapshot, month: string): Line[] {
  */
 export function priorLines(before: Snapshot, snapshot: Snapshot): Line[] {
 	const month = snapshot.at.slice(0, 7);
-	return before.at.slice(0, 7) === month ? before.lines : linesIn(before, shiftMonth(month, -1));
+	return before.at.slice(0, 7) === month ? linesIn(before, before.at) : linesIn(before, shiftMonth(month, -1));
 }
 
 export interface BudgetTotals {
@@ -1129,7 +1187,7 @@ export interface CompareRow {
 export function compareRows(snapshots: Snapshot[]): CompareRow[] {
 	const rows = new Map<string, CompareRow>();
 	for (const [index, snapshot] of snapshots.entries())
-		for (const line of snapshot.lines) {
+		for (const line of linesIn(snapshot, snapshot.at)) {
 			let row = rows.get(line.key);
 			if (!row) {
 				row = { key: line.key, label: line.label, category: line.category, type: line.type, cents: snapshots.map(() => null) };

@@ -4,18 +4,25 @@ import { LineModal, NewSnapshotModal } from "./modals.ts";
 import {
 	atLabel,
 	balanceTotals,
+	budgetFor,
 	budgetSeries,
 	budgetTotals,
 	byCategory,
+	byUnit,
 	categoryOrder,
 	compareRows,
 	currentOf,
 	dateKey,
 	diffLines,
 	effectiveBudget,
+	isMonth,
 	KIND_INFO,
 	LEEWAY_LABEL,
+	hasStopped,
+	laterWith,
 	linesIn,
+	nextMonth,
+	shiftMonth,
 	parseAmount,
 	storeAmount,
 	parseKind,
@@ -37,6 +44,7 @@ import {
 	type Snapshot,
 } from "./model.ts";
 import { budgetActual, checksPass, type BankMonth, type CategoryRow } from "./bank.ts";
+import { yearFlow, yearsOf } from "./flows.ts";
 import { HOME, Overview, parseNav, type Nav } from "./overview.ts";
 import { bankFolder } from "./config.ts";
 import type MoneySnapshots from "./main.ts";
@@ -75,6 +83,8 @@ interface State {
 	bank: boolean;
 	/** The bank month shown on the bank tab and in budget and actual, by path. */
 	bankMonth: string | null;
+	/** The month shown on the snapshots screen of the budget, `YYYY-MM`; a snapshot also counts in months after its first. */
+	month: string | null;
 }
 
 const OVERVIEW_TAB = { label: "Overview", icon: "layout-grid" };
@@ -96,7 +106,7 @@ type Sense = "up" | "down" | null;
 
 /** Draws the cockpit into `root` and redraws it when a snapshot changes. */
 export class Cockpit {
-	state: State = { overview: true, nav: HOME, kind: "budget", screen: "dashboard", selected: {}, extra: {}, position: null, bank: false, bankMonth: null };
+	state: State = { overview: true, nav: HOME, kind: "budget", screen: "dashboard", selected: {}, extra: {}, position: null, bank: false, bankMonth: null, month: null };
 	/** Rows opened in the side-by-side table. */
 	private open = new Set<string>();
 	private unsubscribe: (() => void) | null = null;
@@ -123,8 +133,8 @@ export class Cockpit {
 		this.saveLayout();
 	}
 
-	private select(snapshot: Snapshot): void {
-		this.set({ kind: snapshot.kind, overview: false, bank: false, screen: "snapshots", selected: { ...this.state.selected, [snapshot.kind]: snapshot.path } });
+	private select(snapshot: Snapshot, month: string | null = snapshot.at || null): void {
+		this.set({ kind: snapshot.kind, overview: false, bank: false, screen: "snapshots", selected: { ...this.state.selected, [snapshot.kind]: snapshot.path }, ...(snapshot.kind === "budget" ? { month } : {}) });
 	}
 
 	/** Another place in the overview: from its top, with the title focused so a keyboard or screen reader follows. */
@@ -189,7 +199,7 @@ export class Cockpit {
 
 	private header(root: HTMLElement): void {
 		const header = root.createDiv({ cls: "fm-header" });
-		const tabs = header.createDiv({ cls: "fm-tabs", attr: { role: "tablist", "aria-label": "Overview" } });
+		const tabs = header.createDiv({ cls: "fm-tabs", attr: { role: "tablist" } });
 		const overview = tabs.createEl("button", { cls: ["fm-tab", this.state.overview ? "is-active" : ""], attr: { role: "tab", "aria-selected": String(this.state.overview), "aria-label": OVERVIEW_TAB.label, type: "button" } });
 		setIcon(overview.createSpan({ cls: "fm-tab-icon" }), OVERVIEW_TAB.icon);
 		overview.createSpan({ text: OVERVIEW_TAB.label });
@@ -213,7 +223,7 @@ export class Cockpit {
 		// The bank months are written by another tool: no screens and no new snapshot here.
 		if (this.state.overview || this.state.bank) return;
 		const bar = header.createDiv({ cls: "fm-toolbar" });
-		const screens = bar.createDiv({ cls: "fm-screens", attr: { role: "group", "aria-label": "View" } });
+		const screens = bar.createDiv({ cls: "fm-screens", attr: { role: "group" } });
 		for (const screen of ["dashboard", "snapshots"] as Screen[]) {
 			const active = screen === this.state.screen;
 			const button = screens.createEl("button", { cls: ["fm-screen", active ? "is-active" : ""], attr: { "aria-pressed": String(active), type: "button" } });
@@ -227,9 +237,9 @@ export class Cockpit {
 		add.addEventListener("click", () => this.newSnapshot(this.selected(this.plugin.snapshots(this.state.kind))));
 	}
 
-	private newSnapshot(from: Snapshot | null): void {
+	private newSnapshot(from: Snapshot | null, at?: string): void {
 		const kind = this.state.kind;
-		new NewSnapshotModal(this.plugin.app, this.plugin, kind, from, false, (path) => this.set({ screen: "snapshots", selected: { ...this.state.selected, [kind]: path } })).open();
+		new NewSnapshotModal(this.plugin.app, this.plugin, kind, from, false, (path) => this.set({ screen: "snapshots", month: null, selected: { ...this.state.selected, [kind]: path } }), at).open();
 	}
 
 	private empty(body: HTMLElement): void {
@@ -881,12 +891,12 @@ export class Cockpit {
 		};
 		const rows = compareRows(snapshots);
 		if (kind === "budget") {
-			const totals = snapshots.map((s) => budgetTotals(s.lines, rules));
+			const totals = snapshots.map((s) => budgetTotals(linesIn(s, s.at), rules));
 			total("Income", totals.map((t) => t.income), "up");
 			total("Fixed costs", totals.map((t) => t.expenses), "down");
 			total("Savings", totals.map((t) => t.savings), "up");
 			total("Free for living", totals.map((t) => t.free), "up");
-			const unpaid = snapshots.map((s) => s.lines.reduce((sum, l) => (stepOf(l, rules) === "reserve" ? sum + l.cents : sum), 0));
+			const unpaid = snapshots.map((s) => linesIn(s, s.at).reduce((sum, l) => (stepOf(l, rules) === "reserve" ? sum + l.cents : sum), 0));
 			if (unpaid.some((cents) => cents)) total("Upkeep and depreciation, not paid", unpaid, "down");
 			const categories = categoryOrder(rows.map((r) => r.category), rules);
 			if (rows.some((r) => !r.category)) categories.push("");
@@ -919,7 +929,7 @@ export class Cockpit {
 		for (let i = steps.length - 1; i > 0; i--) {
 			const after = steps[i];
 			const before = steps[i - 1];
-			const changes = diffLines(priorLines(before, after), after.lines);
+			const changes = diffLines(priorLines(before, after), linesIn(after, after.at));
 			const block = section.createDiv({ cls: "fm-change-block" });
 			const title = block.createDiv({ cls: "fm-change-title" });
 			title.createSpan({ text: `${after.name} ` });
@@ -956,7 +966,7 @@ export class Cockpit {
 		const shelf = shelfOf(selected);
 		const shelves = (["timeline", "scenario", "partial"] as Shelf[]).map((id) => ({ id, snapshots: snapshots.filter((s) => shelfOf(s) === id) })).filter((s) => s.snapshots.length);
 		if (shelves.length > 1) {
-			const bar = body.createDiv({ cls: "fm-shelves", attr: { role: "group", "aria-label": "Kind of snapshot" } });
+			const bar = body.createDiv({ cls: "fm-shelves", attr: { role: "group" } });
 			for (const one of shelves) {
 				const active = one.id === shelf;
 				const button = bar.createEl("button", { cls: ["fm-screen", active ? "is-active" : ""], attr: { "aria-pressed": String(active), type: "button" } });
@@ -965,22 +975,16 @@ export class Cockpit {
 				button.addEventListener("click", () => this.select(one.id === "timeline" ? this.current(one.snapshots) : one.snapshots[one.snapshots.length - 1]));
 			}
 		}
-		const picker = body.createDiv({ cls: "fm-picker", attr: { role: "tablist", "aria-label": "Snapshot" } });
-		for (const snapshot of snapshots.filter((s) => shelfOf(s) === shelf).reverse()) {
-			const active = snapshot.path === selected.path;
-			const chip = picker.createEl("button", { cls: ["fm-pick", active ? "is-active" : ""], attr: { role: "tab", "aria-selected": String(active), type: "button" } });
-			chip.createDiv({ cls: "fm-pick-name", text: snapshot.name });
-			const sub = chip.createDiv({ cls: "fm-pick-sub", text: snapshot.at ? (kind === "budget" ? `From ${shortMonth(snapshot.at, true, this.plugin.locale)}` : atLabel(snapshot.at, this.plugin.locale)) : "No date" });
-			if (snapshot.status === "projection") sub.appendText(" · projection");
-			chip.addEventListener("click", () => this.select(snapshot));
-		}
-		const chosen = picker.querySelector<HTMLElement>(".is-active");
-		if (chosen) picker.scrollLeft = chosen.offsetLeft - picker.offsetLeft - (picker.clientWidth - chosen.offsetWidth) / 2;
+		// The budget's timeline is a year of months; everything else is a row of snapshots, oldest first.
+		const month = kind === "budget" && shelf === "timeline" && selected.at ? this.shownMonth(selected, snapshots) : null;
+		if (month) this.months(body, snapshots, selected, month);
+		else this.picker(body, snapshots.filter((s) => shelfOf(s) === shelf), selected);
 
 		const panel = body.createDiv({ cls: "fm-section" });
 		const head = panel.createDiv({ cls: "fm-snapshot-head" });
 		const title = head.createDiv({ cls: "fm-snapshot-title" });
-		title.createEl("h3", { text: selected.name });
+		const carried = month !== null && month !== selected.at;
+		title.createEl("h3", { text: carried ? atLabel(month, this.plugin.locale) : selected.name });
 		this.badge(title, selected);
 		const next = timeline(snapshots).find((s) => s.at > selected.at);
 		const period =
@@ -988,7 +992,9 @@ export class Cockpit {
 				? `A scenario${selected.at ? ` for ${atLabel(selected.at, this.plugin.locale)}` : ""}. It does not count in the timeline; put it next to it under Side by side.`
 				: shelf === "partial"
 					? `Incomplete${selected.at ? `, ${atLabel(selected.at, this.plugin.locale)}` : ""}. It does not count in the totals over time.`
-					: kind === "budget"
+					: carried
+				? `Carried on from ${selected.name}: a change here also changes the months since ${atLabel(selected.at, this.plugin.locale)}.`
+				: kind === "budget"
 				? selected.at
 					? `Counts from ${atLabel(selected.at, this.plugin.locale)}${next ? ` until ${next.name} starts in ${atLabel(next.at, this.plugin.locale)}` : ""}`
 					: "No first month yet"
@@ -1004,7 +1010,8 @@ export class Cockpit {
 			button.addEventListener("click", run);
 		};
 		action("Edit", "pencil", () => new NewSnapshotModal(this.plugin.app, this.plugin, kind, selected, true).open());
-		action("Copy to new", "copy-plus", () => this.newSnapshot(selected));
+		if (carried) action("New snapshot from this month", "copy-plus", () => this.newSnapshot(selected, month));
+		else action("Copy to new", "copy-plus", () => this.newSnapshot(selected));
 		action("Open note", "file-text", () => void this.plugin.openNote(selected.path));
 
 		if (selected.problems.length) {
@@ -1012,17 +1019,23 @@ export class Cockpit {
 			for (const problem of selected.problems) problems.createDiv({ text: problem });
 		}
 
-		const before = previousOf(selected, snapshots);
+		// A month is compared with the month before it, a scenario or an incomplete snapshot with the snapshot before it.
+		const lastMonth = month ? shiftMonth(month, -1) : "";
+		const monthBefore = month ? budgetFor(snapshots, lastMonth) : null;
+		const before = monthBefore ?? previousOf(selected, snapshots);
+		const earlier = !before ? [] : monthBefore ? linesIn(monthBefore, lastMonth) : priorLines(before, selected);
+		const now = kind === "budget" ? linesIn(selected, month ?? selected.at) : selected.lines;
 		// The totals of an incomplete snapshot miss lines, so only its lines are compared.
 		const whole = !selected.partial;
 		const cards = panel.createDiv({ cls: "fm-cards is-compact" });
 		if (kind === "budget") {
-			const t = budgetTotals(selected.lines, rules);
-			const o = before && whole ? budgetTotals(priorLines(before, selected), rules) : null;
+			const t = budgetTotals(now, rules);
+			const o = before && whole ? budgetTotals(earlier, rules) : null;
 			this.card(cards, "Income", t.income, o ? t.income - o.income : null, "up");
 			this.card(cards, "Fixed costs", t.expenses, o ? t.expenses - o.expenses : null, "down");
 			this.card(cards, "Savings", t.savings, o ? t.savings - o.savings : null, "up");
 			this.card(cards, "Free for living", t.free, o ? t.free - o.free : null, "up");
+			if (t.living) this.card(cards, "Left after living", t.left, o ? t.left - o.left : null, "up");
 		} else {
 			const t = balanceTotals(selected.lines);
 			const o = before && whole ? balanceTotals(before.lines) : null;
@@ -1030,9 +1043,9 @@ export class Cockpit {
 			this.card(cards, "Assets", t.assets, o ? t.assets - o.assets : null, "up");
 			this.card(cards, "Debts", t.debts, o ? t.debts - o.debts : null, "down");
 		}
-		if (before) panel.createDiv({ cls: "fm-muted fm-versus", text: `Changes are compared with ${before.name}.` });
+		if (before) panel.createDiv({ cls: "fm-muted fm-versus", text: `Changes are compared with ${monthBefore ? atLabel(lastMonth, this.plugin.locale) : before.name}.` });
 
-		const old = new Map((before ? priorLines(before, selected) : []).map((l) => [l.key, l]));
+		const old = new Map(earlier.map((l) => [l.key, l]));
 		const lines = panel.createDiv({ cls: "fm-lines" });
 		const groupEl = (label: string, sub: string, cents: number, preset: { category?: string; type?: PositionType }, items: Line[], sense: Sense, colour?: string) => {
 			const group = lines.createDiv({ cls: "fm-group" });
@@ -1045,12 +1058,24 @@ export class Cockpit {
 			const add = top.createEl("button", { cls: "fm-icon-button", attr: { type: "button", "aria-label": `Add a ${KIND_INFO[kind].line.toLowerCase()} to ${label}` } });
 			setIcon(add, "plus");
 			add.addEventListener("click", () => new LineModal(this.plugin.app, this.plugin, selected, null, preset).open());
-			for (const line of items) this.lineRow(group, selected, line, old.get(line.key) ?? null, !!before, sense);
+			const units = byUnit(items);
+			for (const part of units) {
+				// One sum per home, as soon as a line says which home it belongs to.
+				if (kind === "budget" && (units.length > 1 || part.unit)) {
+					const sub = group.createDiv({ cls: "fm-unit-head" });
+					sub.createSpan({ text: part.unit || "Not assigned" });
+					sub.createSpan({ cls: "fm-group-sum", text: this.plugin.money(part.lines.reduce((t, l) => t + l.cents, 0)) });
+				}
+				for (const line of part.lines) this.lineRow(group, selected, line, old.get(line.key) ?? null, !!before, sense, month ?? selected.at);
+			}
+			for (const line of ended.filter((l) => l.category.toLowerCase() === (preset.category ?? "").toLowerCase())) this.lineRow(group, selected, line, null, false, sense, month ?? selected.at);
 		};
+		// Lines that stopped stay in sight below the others, so the stop can be taken back.
+		const ended = kind === "budget" ? selected.lines.filter((l) => hasStopped(l, month ?? selected.at)) : [];
 		if (kind === "budget") {
-			for (const g of byCategory(selected.lines, categoryOrder(selected.lines.map((l) => l.category), rules))) {
+			for (const g of byCategory([...now, ...ended], categoryOrder([...now, ...ended].map((l) => l.category), rules)).map((g) => ({ ...g, lines: g.lines.filter((l) => !ended.includes(l)) }))) {
 				const role = roleOf(g.category, rules);
-				groupEl(g.category || "No category", ROLE_LABEL[role].toLowerCase() === g.category.toLowerCase() ? "" : ROLE_LABEL[role], g.cents, { category: g.category }, g.lines, role === "expense" ? "down" : role === "living" ? null : "up", role === "income" || role === "living" ? undefined : this.categoryColour(g.category));
+				groupEl(g.category || "No category", ROLE_LABEL[role].toLowerCase() === g.category.toLowerCase() ? "" : ROLE_LABEL[role], g.lines.reduce((t, l) => t + l.cents, 0), { category: g.category }, g.lines, role === "expense" ? "down" : role === "living" ? null : "up", role === "income" || role === "living" ? undefined : this.categoryColour(g.category));
 			}
 		} else {
 			for (const type of ["asset", "debt"] as PositionType[]) {
@@ -1058,7 +1083,7 @@ export class Cockpit {
 				for (const g of byCategory(typed, categoryOrder(typed.map((l) => l.category), []))) groupEl(g.category || "No group", TYPE_LABEL[type], g.cents, { category: g.category, type }, g.lines, type === "asset" ? "up" : "down");
 			}
 		}
-		const gone = [...old.values()].filter((l) => !selected.lines.some((n) => n.key === l.key));
+		const gone = [...old.values()].filter((l) => !now.some((n) => n.key === l.key) && !ended.some((n) => n.key === l.key));
 		if (gone.length && whole) panel.createDiv({ cls: "fm-muted fm-gone", text: `No longer here: ${gone.map((l) => `${l.label} (${this.plugin.money(l.cents)})`).join(", ")}.` });
 		const add = panel.createEl("button", { cls: "fm-chip fm-add-line", attr: { type: "button" } });
 		setIcon(add.createSpan(), "plus");
@@ -1066,12 +1091,78 @@ export class Cockpit {
 		add.addEventListener("click", () => new LineModal(this.plugin.app, this.plugin, selected, null).open());
 	}
 
-	private lineRow(parent: HTMLElement, snapshot: Snapshot, line: Line, before: Line | null, compared: boolean, sense: Sense): void {
-		const row = parent.createDiv({ cls: "fm-line-row" });
+	/** The month on screen: the chosen one when the selected snapshot counts in it, else today or the snapshot's first month. */
+	private shownMonth(selected: Snapshot, snapshots: Snapshot[]): string {
+		const counts = (month: string | null) => month !== null && (month === selected.at || budgetFor(snapshots, month)?.path === selected.path);
+		if (counts(this.state.month)) return this.state.month as string;
+		const today = dateKey(new Date()).slice(0, 7);
+		return this.state.selected.budget !== selected.path && counts(today) ? today : selected.at;
+	}
+
+	/** A year as twelve blocks that stay in place, January to December, with what is left in each month. */
+	private months(body: HTMLElement, snapshots: Snapshot[], selected: Snapshot, month: string): void {
+		const rules = this.plugin.settings.categories;
+		const today = dateKey(new Date());
+		const box = body.createDiv({ cls: "fm-year" });
+		const years = yearsOf(snapshots, today)
+			.map((year) => yearFlow(snapshots, year, rules))
+			.filter((y) => y.counted > 0);
+		const at = years.findIndex((y) => y.year === month.slice(0, 4));
+		const head = box.createDiv({ cls: "fm-year-head" });
+		const step = (by: number, icon: string, label: string) => {
+			const button = head.createEl("button", { cls: "fm-icon-button", attr: { type: "button", "aria-label": label } });
+			setIcon(button, icon);
+			const to = years[at + by];
+			button.disabled = at === -1 || !to;
+			// The same month of the other year, or the nearest one with a snapshot.
+			button.addEventListener("click", () => {
+				const known = to.months.flatMap((m) => (m.flow ? [m.flow] : []));
+				const wanted = Number(month.slice(5));
+				const near = known.reduce((best, f) => (Math.abs(Number(f.month.slice(5)) - wanted) < Math.abs(Number(best.month.slice(5)) - wanted) ? f : best));
+				this.select(near.snapshot, near.month);
+			});
+		};
+		step(-1, "chevron-left", "Previous year");
+		head.createSpan({ cls: "fm-year-name", text: month.slice(0, 4) });
+		step(1, "chevron-right", "Next year");
+		head.createSpan({ cls: "fm-muted", text: "Left after living · a dot marks a new snapshot, dashed is a projection" });
+		const grid = box.createDiv({ cls: "fm-months" });
+		for (const { month: one, flow } of years[at]?.months ?? []) {
+			const active = one === month;
+			const block = grid.createEl("button", {
+				cls: ["fm-month", active ? "is-active" : "", flow?.snapshot.status === "projection" ? "is-projection" : ""],
+				attr: { type: "button", "aria-pressed": String(active) },
+			});
+			const name = block.createSpan({ cls: "fm-month-name", text: shortMonth(one, false, this.plugin.locale) });
+			if (flow?.snapshot.at === one) name.createSpan({ cls: "fm-month-dot" });
+			block.createSpan({ cls: ["fm-month-value", flow && flow.afterLiving < 0 ? "fm-negative" : ""], text: flow ? this.plugin.money(flow.afterLiving, true) : "–" });
+			block.disabled = !flow;
+			if (flow) block.addEventListener("click", () => this.select(flow.snapshot, one));
+		}
+		// Two snapshots for one month, or one without a month, have no block of their own.
+		const twins = snapshots.filter((s) => shelfOf(s) === "timeline" && (!s.at || s.at === selected.at));
+		if (twins.length > 1) this.picker(body, twins, selected);
+	}
+
+	private picker(body: HTMLElement, snapshots: Snapshot[], selected: Snapshot): void {
+		const picker = body.createDiv({ cls: "fm-picker", attr: { role: "tablist" } });
+		for (const snapshot of snapshots) {
+			const active = snapshot.path === selected.path;
+			const chip = picker.createEl("button", { cls: ["fm-pick", active ? "is-active" : ""], attr: { role: "tab", "aria-selected": String(active), type: "button" } });
+			chip.createDiv({ cls: "fm-pick-name", text: snapshot.name });
+			const sub = chip.createDiv({ cls: "fm-pick-sub", text: snapshot.at ? (snapshot.kind === "budget" ? `From ${shortMonth(snapshot.at, true, this.plugin.locale)}` : atLabel(snapshot.at, this.plugin.locale)) : "No date" });
+			if (snapshot.status === "projection") sub.appendText(" · projection");
+			chip.addEventListener("click", () => this.select(snapshot));
+		}
+	}
+
+	private lineRow(parent: HTMLElement, snapshot: Snapshot, line: Line, before: Line | null, compared: boolean, sense: Sense, month: string): void {
+		const stopped = snapshot.kind === "budget" && hasStopped(line, month);
+		const row = parent.createDiv({ cls: ["fm-line-row", stopped ? "is-stopped" : ""] });
 		const edit = () => new LineModal(this.plugin.app, this.plugin, snapshot, line).open();
-		const name = row.createEl("button", { cls: "fm-line-name", attr: { type: "button", "aria-label": `Edit ${line.label}` } });
+		const name = row.createEl("button", { cls: "fm-line-name", attr: { type: "button" } });
 		name.createSpan({ text: line.label });
-		const labels = snapshot.kind === "budget" ? [line.sort, line.leeway ? LEEWAY_LABEL[line.leeway] : "", line.once ? "one-off" : "", stepOf(line, this.plugin.settings.categories) === "reserve" ? "not paid, stays out of the totals" : ""] : [];
+		const labels = snapshot.kind === "budget" ? [line.sort, line.leeway ? LEEWAY_LABEL[line.leeway] : "", line.once ? "one-off" : "", line.stopped ? `stopped from ${atLabel(line.stopped, this.plugin.locale)}` : "", stepOf(line, this.plugin.settings.categories) === "reserve" ? "not paid, stays out of the totals" : ""] : [];
 		const sub = [line.owner, ...labels, line.note].filter(Boolean).join(" · ");
 		if (sub) name.createSpan({ cls: "fm-muted fm-line-sub", text: sub });
 		name.addEventListener("click", edit);
@@ -1122,6 +1213,7 @@ export class Cockpit {
 		more.addEventListener("click", (event) => {
 			const menu = new Menu();
 			menu.addItem((item) => item.setTitle("Edit").setIcon("pencil").onClick(edit));
+			if (snapshot.kind === "budget") this.fromHere(menu, snapshot, line, month, stopped);
 			menu.addItem((item) =>
 				item
 					.setTitle("Remove from this snapshot")
@@ -1130,6 +1222,29 @@ export class Cockpit {
 			);
 			menu.showAtMouseEvent(event);
 		});
+	}
+
+	/** What can change from the month on screen: the line stops, keeps its amount later on, or belongs to another home. */
+	private fromHere(menu: Menu, snapshot: Snapshot, line: Line, month: string, stopped: boolean): void {
+		const item = (title: string, icon: string, change: (l: Line) => Line, done: string) =>
+			menu.addItem((i) => i.setTitle(title).setIcon(icon).onClick(() => void this.plugin.changeFromHere(snapshot, line, change, `${line.label}: ${done}`)));
+		const name = (m: string) => atLabel(m, this.plugin.locale);
+		menu.addSeparator();
+		if (line.stopped) item(stopped ? "Counts again" : `Does not stop from ${name(line.stopped)}`, "rotate-ccw", (l) => ({ ...l, stopped: l.stopped === line.stopped ? "" : l.stopped }), "counts again");
+		if (month && !stopped) {
+			const stop = (from: string) => (l: Line) => ({ ...l, stopped: from });
+			if (line.stopped !== month) item(`Stops from ${name(month)}`, "circle-stop", stop(month), `stopped from ${name(month)}`);
+			const next = nextMonth(month);
+			if (line.stopped !== next) item(`Last payment in ${name(month)}`, "calendar-x", stop(next), `stopped from ${name(next)}`);
+		}
+		if (laterWith(snapshot, line, this.plugin.snapshots("budget")).some((s) => s.lines.some((l) => l.key === line.key && l.cents !== line.cents)))
+			item(`Use ${this.plugin.money(line.cents)} in later projections`, "arrow-right-to-line", (l) => ({ ...l, cents: line.cents, interest: line.interest, repayment: line.repayment }), this.plugin.money(line.cents));
+		const units = [...new Set(this.plugin.snapshots("budget").flatMap((s) => s.lines.filter((l) => l.category.toLowerCase() === line.category.toLowerCase()).map((l) => l.unit ?? "")).filter(Boolean))].filter((u) => u.toLowerCase() !== (line.unit ?? "").toLowerCase());
+		if (units.length && units.length <= 6) {
+			menu.addSeparator();
+			for (const unit of units) item(`Belongs to ${unit}`, "house", (l) => ({ ...l, unit }), `belongs to ${unit}`);
+		}
+		menu.addSeparator();
 	}
 }
 
@@ -1172,6 +1287,7 @@ export class FinanceView extends ItemView {
 		const raw = typeof state === "object" && state !== null ? (state as Record<string, unknown>) : {};
 		const kind = parseKind(raw.kind);
 		if (kind) this.cockpit.state.kind = kind;
+		this.cockpit.state.month = typeof raw.month === "string" && isMonth(raw.month) ? raw.month : null;
 		if (typeof raw.overview === "boolean") this.cockpit.state.overview = raw.overview;
 		if (raw.nav !== undefined) this.cockpit.state.nav = parseNav(raw.nav);
 		if (raw.screen === "dashboard" || raw.screen === "snapshots") this.cockpit.state.screen = raw.screen;
