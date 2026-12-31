@@ -531,7 +531,7 @@ function readTable(text: string[], kind?: Kind): ReadTable {
 		if (kind === "budget") {
 			if (cell(row, "leeway") && !line.leeway) problems.push(`"${label}" has the leeway "${cell(row, "leeway")}", which is not one of ${LEEWAYS.join(", ")}; it counts as not labelled.`);
 			for (const field of ["interest", "repayment"] as const) if (cell(row, field) && line[field] === null) problems.push(`"${label}" has no readable ${field}.`);
-			if (!splitFits(line)) problems.push(`The interest and repayment of "${label}" do not fit in its amount; the whole amount counts as a cost.`);
+			if (!splitFits(line)) problems.push(`The interest and repayment of "${label}" do not fit in its amount and are ignored.`);
 		}
 		lines.push(line);
 		entries.push(line);
@@ -924,7 +924,8 @@ export function stepOf(line: Line, rules: CategoryRule[]): Step {
 	const role = roleOf(line.category, rules);
 	if (role === "income") return "income";
 	// The interest of a split payment is a cost, also when the line is labelled as wealth.
-	const interest = isSplit(line) && splitFits(line) && repaymentOf(line) < line.cents;
+	// Without such a label or type, an interest column on savings is the note's own, such as a rate.
+	const interest = (line.leeway === "wealth" || isLoan(line)) && isSplit(line) && splitFits(line) && repaymentOf(line) < line.cents;
 	if ((role === "savings" || line.leeway === "wealth") && !interest) return "saving";
 	if (wearOf(line) && !line.paid) return "reserve";
 	if (line.leeway === "deferrable") return "later";

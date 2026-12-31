@@ -189,6 +189,8 @@ test("a split payment keeps its interest as a cost, whatever its leeway or categ
 		assert.deepEqual([flow.costs, flow.repayment, flow.saving], [72000, 52000, 0]);
 		reconciles(flow);
 	}
+	// An own column with the rate of a savings account changes nothing.
+	assert.equal(stepOf(line("buffer", "Savings", 25000, { interest: 250 }), RULES), "saving");
 	// A payment that is all repayment builds wealth.
 	assert.equal(stepOf(line("extra", "Debts", 5000, { sort: "Loan", leeway: "wealth", repayment: 5000 }), RULES), "saving");
 	assert.equal(needsSplit(line("loan", "Debts", 5000, { sort: "Loan" }), RULES), true);

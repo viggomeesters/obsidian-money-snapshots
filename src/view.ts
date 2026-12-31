@@ -152,6 +152,7 @@ export class Cockpit {
 		const active = root.querySelector<HTMLInputElement>("input[data-focus]:focus");
 		const typing = active ? { id: active.dataset.focus, value: active.value, start: active.selectionStart, end: active.selectionEnd } : null;
 		const held = this.heldButton();
+		const onTitle = root.querySelector(".fm-over-title:focus") !== null;
 		const scroll = root.scrollTop;
 		this.drawing = true;
 		root.empty();
@@ -169,7 +170,7 @@ export class Cockpit {
 		else if (this.state.kind === "budget") this.budgetDashboard(body, snapshots);
 		else this.balanceDashboard(body, snapshots);
 		root.scrollTop = scroll;
-		if (held !== null) {
+		if (held !== null || onTitle) {
 			// The same button, or the title when it is gone: a keyboard never starts over at the top of the app.
 			const same = [...root.querySelectorAll<HTMLButtonElement>(".fm-overview button")].find((b) => nameOf(b) === held && !b.disabled);
 			(same ?? root.querySelector<HTMLElement>(".fm-over-title"))?.focus({ preventScroll: true });
@@ -918,7 +919,7 @@ export class Cockpit {
 		for (let i = steps.length - 1; i > 0; i--) {
 			const after = steps[i];
 			const before = steps[i - 1];
-			const changes = diffLines(before.lines, after.lines);
+			const changes = diffLines(priorLines(before, after), after.lines);
 			const block = section.createDiv({ cls: "fm-change-block" });
 			const title = block.createDiv({ cls: "fm-change-title" });
 			title.createSpan({ text: `${after.name} ` });

@@ -77,7 +77,7 @@ Columns of your own are kept. A line without a readable amount counts as 0 and i
 - **Income**: lines in a category with the role *income*.
 - **Fixed costs**: lines in a category with the role *expense*, and in any category the settings do not name.
 - **Savings**: what you set aside before living.
-- A line's own labels go first: the leeway `target` moves a cost to living, `wealth` moves it to savings, `deferrable` moves a living line to the costs, and upkeep or depreciation that was not paid stays out. The totals in the properties are those of the snapshot's first month, one-off lines included.
+- A line's own labels go first: the leeway `target` moves a cost to living, `wealth` moves it to savings (a split payment with interest stays with the costs), `deferrable` moves a living line to the costs, and upkeep or depreciation that was not paid stays out. The totals in the properties are those of the snapshot's first month, one-off lines included.
 - **Free for living**: income minus fixed costs and savings.
 - **Left after living budget**: free for living minus the lines with the role *living*, your budget for daily spending.
 - **Net worth**: assets minus debts.

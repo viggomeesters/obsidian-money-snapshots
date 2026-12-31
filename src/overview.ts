@@ -1,7 +1,7 @@
 import { setIcon, type App } from "obsidian";
 import { CHECK_MONTHS, checkState, labelGaps, monthFlow, needsLeeway, needsSplit, sourceParts, yearFlow, yearsOf, type Effect, type Flow, type MonthFlow } from "./flows.ts";
 import { LineModal } from "./modals.ts";
-import { atLabel, balanceTotals, byCategory, categoryOrder, currentOf, dateKey, isMonth, isSplit, LEEWAY_LABEL, repaymentOf, splitFits, shiftMonth, timeline, wearOf, type Kind, type Line, type PositionType, type Snapshot, type Step } from "./model.ts";
+import { atLabel, balanceTotals, byCategory, categoryOrder, currentOf, dateKey, isMonth, isLoan, isSplit, LEEWAY_LABEL, repaymentOf, splitFits, shiftMonth, timeline, wearOf, type Kind, type Line, type PositionType, type Snapshot, type Step } from "./model.ts";
 import type MoneySnapshots from "./main.ts";
 
 /** The three ways to look at the same money. */
@@ -488,8 +488,10 @@ export class Overview {
 			fact("Category", line.category);
 			fact("Type", line.sort ?? "");
 			if (line.leeway || needsLeeway(line, this.rules)) fact("Leeway", line.leeway ? LEEWAY_LABEL[line.leeway] : "", "No label");
-			if (isSplit(line) && !splitFits(line)) fact("Interest and repayment", "", "Does not fit in the amount: the whole amount counts as a cost");
-			else if (isSplit(line)) {
+			// On plain savings an interest column is the note's own, such as a rate, and counts for nothing.
+			const ownColumn = effect.step === "saving" && !isLoan(line) && line.leeway !== "wealth";
+			if (isSplit(line) && !ownColumn && !splitFits(line)) fact("Interest and repayment", "", "Does not fit in the amount and is ignored");
+			else if (isSplit(line) && !ownColumn) {
 				const repaid = repaymentOf(line);
 				fact("Interest", line.interest === null || line.interest === undefined ? this.money(line.cents - repaid) : this.money(line.interest));
 				fact("Repayment", `${this.money(repaid)} · lowers your debt, no cost`);

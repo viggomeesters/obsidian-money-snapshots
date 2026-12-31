@@ -39,7 +39,7 @@ What is left at the end is **Free**: the change of your bank balance. Below it s
 
 **Upkeep and depreciation** (a line with the type `Upkeep` or `Depreciation`) are a cost every month, while nothing leaves the bank. When you really pay for it, add a line of the same type with *Paid* on, usually as a one-off: it leaves the bank. Does the same snapshot also set an amount aside for that type, then that amount is the cost and the payment is not counted as a cost again. Without such an amount the payment itself is the cost.
 
-**A mortgage or loan** split into interest and repayment counts in Costs with the interest only. Without a split the whole amount counts as a cost, and a line with the type `Mortgage` or `Loan` says so.
+**A mortgage or loan** split into interest and repayment counts in Costs with the interest only. Such a payment stands under the costs, whatever its leeway; the repayment is what builds wealth. Without a split the whole amount counts as a cost, and a line with the type `Mortgage` or `Loan` says so.
 
 **One-off lines**, such as a bonus or a sale, count only in the first month of their snapshot. A copy for another month leaves them behind.
 
