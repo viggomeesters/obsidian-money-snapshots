@@ -49,9 +49,10 @@ export function stepper(parent: HTMLElement, unit: string, before: (() => void) 
 	iconButton(group, `Next ${unit}`, "chevron-right", after);
 }
 
-export function chip(parent: HTMLElement, label: string, icon: string, run: () => void): void {
+export function chip(parent: HTMLElement, label: string, icon: string, run: () => void): HTMLElement {
 	const button = parent.createEl("button", { cls: "fm-chip", attr: { type: "button" } });
 	setIcon(button.createSpan(), icon);
 	button.createSpan({ text: label });
 	button.addEventListener("click", run);
+	return button;
 }

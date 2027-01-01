@@ -1217,20 +1217,23 @@ export class Cockpit {
 			const section = this.section(body, "Without a month");
 			this.picker(section, undated, loose);
 		}
-		if (counts && shown && !onActual && !loose && shown.path !== counts.path) this.whatIf(body, shown, shown.partial ? null : left(shown) - left(counts), left(shown), () => show(counts));
+		if (counts && shown && !onActual && !loose && shown.path !== counts.path) {
+			const free = (s: Snapshot) => flowOf(effectsOf(linesBy(perspective, snapshots, month, s), rules)).free;
+			this.whatIf(body, shown, free(shown), shown.partial ? null : free(shown) - free(counts), () => show(counts));
+		}
 	}
 
-	/** Stays in sight at the bottom while another one than the forecast that counts is open, with what it does to the month. */
-	private whatIf(body: HTMLElement, shown: Snapshot, delta: number | null, left: number, back: () => void): void {
+	/** Stays in sight at the bottom while another one than the forecast that counts is open, with what it leaves of the month. */
+	private whatIf(body: HTMLElement, shown: Snapshot, free: number, delta: number | null, back: () => void): void {
 		const bar = body.createDiv({ cls: "fm-what-if", attr: { role: "status" } });
 		const words = bar.createDiv({ cls: "fm-what-if-words" });
 		words.createSpan({ cls: "fm-badge", text: this.kindOf(shown) });
 		words.createSpan({ cls: "fm-what-if-name", text: shown.name });
 		const sum = words.createSpan({ cls: "fm-what-if-sum" });
-		sum.createSpan({ cls: left < 0 ? "fm-negative" : "", text: this.plugin.money(left) });
-		sum.createSpan({ cls: "fm-muted", text: "left after fixed costs" });
+		sum.createSpan({ cls: free < 0 ? "fm-negative" : "", text: this.plugin.money(free) });
+		sum.createSpan({ cls: "fm-muted", text: "free" }).createSpan({ cls: "fm-wide", text: " after everything" });
 		if (delta) this.deltaEl(sum, delta, "up");
-		chip(bar, "Back to the forecast", "undo-2", back);
+		chip(bar, "Back to the forecast", "undo-2", back).dataset.hold = "back";
 	}
 
 	/** The forecast before `month`, to start a new one from. */
@@ -1284,7 +1287,7 @@ export class Cockpit {
 		const told = overForecast(compared);
 		if (!told) return;
 		const el = parent.createDiv({ cls: "fm-verdict" });
-		if (told.delta) el.createSpan({ cls: told.delta > 0 ? "fm-negative" : "", text: `${this.plugin.money(Math.abs(told.delta))} ${told.delta > 0 ? "more" : "less"} went out than the forecast.` });
+		if (told.delta) el.createSpan({ cls: told.delta > 0 && told.costs > 0 ? "fm-negative" : "", text: `${this.plugin.money(Math.abs(told.delta))} ${told.delta > 0 ? "more" : "less"} went out than the forecast.` });
 		else el.createSpan({ text: "As much went out as the forecast." });
 		if (!told.most) return;
 		const { category, delta, line, payments } = told.most;

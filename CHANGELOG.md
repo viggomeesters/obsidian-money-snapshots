@@ -11,8 +11,8 @@ Findings of a first test round with simulated users who did not know the app (#6
 ### Added
 
 - A month that ends short after living and savings says so in red in the year, also when something is left after fixed costs.
-- The actuals of a month start with the answer: how much more or less went out than the forecast, and which category went over most.
-- While a scenario is open, a bar at the bottom names it, shows what it does to the month and leads back to the forecast.
+- The actuals of a complete month start with the answer: how much more or less went out than the forecast, and which category went over most.
+- While a scenario is open, a bar at the bottom names it, shows what it leaves free and leads back to the forecast.
 
 ### Changed
 

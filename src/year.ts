@@ -58,9 +58,10 @@ export function yearBar(parent: HTMLElement, plugin: MoneySnapshots, year: strin
 			name.createSpan({ cls: "fm-hidden", text });
 		}
 		block.createSpan({ cls: ["fm-month-value", left !== null && left < 0 ? "fm-negative" : ""], text: left === null ? "–" : plugin.money(left, true) });
-		// What is left after fixed costs can look fine while the month ends short. What the bank says goes before it.
-		if (sums && !bank && hasMore(sums) && sums.free < 0) {
-			const short = block.createSpan({ cls: "fm-month-short fm-negative", text: `${plugin.money(-sums.free, true)} short`, attr: { title: `${plugin.money(-sums.free)} short after living and savings` } });
+		// What is left after fixed costs can look fine while the month ends short. Once the month is closed the bank says whether it did.
+		const end = bank?.complete ? (result?.left ?? 0) : sums && hasMore(sums) ? sums.free : 0;
+		if (end < 0) {
+			const short = block.createSpan({ cls: "fm-month-short fm-negative", text: `${plugin.money(-end, true)} short`, attr: { title: `${plugin.money(-end)} short after living and savings` } });
 			short.createSpan({ cls: "fm-hidden", text: " after everything" });
 		}
 		if (bank) {

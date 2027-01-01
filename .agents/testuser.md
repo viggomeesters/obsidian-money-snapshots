@@ -10,6 +10,8 @@ node scripts/testuser-copy.mjs ms-sam 9351 1280x800
 node scripts/testuser-copy.mjs ms-kim 9353 390x844 --phone
 ```
 
+`tu.cjs` belongs to a separate skill for test users, outside this repository; any tool that drives a browser over a debugging port will do.
+
 Each copy has its own vault, profile and port, and is ready for `tu.cjs <session> look`. Skip `tu.cjs start`: the script wrote the session's state. The script stops when a second window is open, because forms would open there and the tester would see nothing happen.
 
 Stop with `tu.cjs <session> stop`. Then delete `~/.cache/obsidian-money-snapshots/testuser`, once no process uses a profile in it.

@@ -2142,12 +2142,16 @@ textarea.fm-setting-area {
 		padding-inline: var(--size-4-1);
 	}
 
+	.fm-table.fm-budget-actual .fm-row-line th {
+		padding-left: var(--size-4-4);
+	}
+
 	/* One row: the words of the button are for a screen reader only. */
 	.fm-body .fm-what-if {
 		flex-wrap: nowrap;
 	}
 
-	.fm-what-if .fm-what-if-sum .fm-muted {
+	.fm-what-if .fm-wide {
 		display: none;
 	}
 

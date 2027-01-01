@@ -43,11 +43,11 @@ A step the month has no lines for is left out. What is left at the end is **Free
 
 ![February 2027 on the Months tab: the year as twelve blocks, the forecast with a scenario and the actual next to it, and the lines with a check box each](images/budget-snapshot.png)
 
-Everything lands on a month. The *Months* tab opens on a month, with the arrows at the top for the one before and after. Under the title stands the year as twelve blocks, January to December, each with what the forecast leaves after fixed costs. A month that is short after living and savings says so in red. The switch at the top chooses between [cash flow, costs and usual month](#cash-flow-costs-and-usual-month). Under *Cash flow* a check mark gives what it really was. Below the year you choose what you see of the month:
+Everything lands on a month. The *Months* tab opens on a month, with the arrows at the top for the one before and after. Under the title stands the year as twelve blocks, January to December, each with what the forecast leaves after fixed costs. A month that is short after living and savings says so in red: by the forecast, or by the bank once the month is complete. The switch at the top chooses between [cash flow, costs and usual month](#cash-flow-costs-and-usual-month). Under *Cash flow* a check mark gives what it really was. Below the year you choose what you see of the month:
 
 - **Forecast**: what you expect. One forecast counts per month. A month without its own carries on from the one before; *Forecast for this month only* makes it one, and the months after then follow that new one.
-- **Scenario**: pick one from the menu, or make a new one: as many as you like, each a copy you can change freely. They count nowhere and show the difference with the forecast. While one is open, a bar at the bottom names it and leads back to the forecast. *Make this the forecast* swaps the two.
-- **Actual**: what the bank says once the month is closed, per category next to the forecast, as *Cash flow*. Above it stands how much more or less went out, and the category that went over most. It comes from a [bank month](bank-months.md).
+- **Scenario**: pick one from the menu, or make a new one: as many as you like, each a copy you can change freely. They count nowhere and show the difference with the forecast. While one is open next to the forecast of a month, a bar at the bottom names it, says what it leaves free and leads back to the forecast. *Make this the forecast* swaps the two.
+- **Actual**: what the bank says once the month is closed, per category next to the forecast, as *Cash flow*. Once the month is complete and has a forecast, the first line says how much more or less went out, and which category went over most. It comes from a [bank month](bank-months.md).
 
 Click **Left after fixed costs**, **Income** or **Fixed costs** for the calculation behind it:
 
