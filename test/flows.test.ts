@@ -358,3 +358,20 @@ test("after fixed costs, forecast and actual count a line in the same place", ()
 	assert.equal(resultFrom(compared, "budget", RULES).left, flowOf(effectsOf(linesIn(budget, "2027-01"), RULES)).free);
 	assert.equal(resultOf(month, compared, RULES)?.afterFixed, 300000 - 101000 - 4000);
 });
+
+test("a bank line follows the forecast of its category, also when that line skips the month", () => {
+	const actual = (budget: Snapshot, period: string, rows: string) => {
+		const month = toBankMonth("b.md", { finance: "bank", period }, `| Line | Category | Amount | Note | Key |\n| --- | --- | ---: | --- | --- |\n| Salary | Income | 3000.00 |  | salary |\n${rows}`);
+		assert.ok(month);
+		return resultOf(month, budgetActual(month, [budget], RULES), RULES);
+	};
+	const food = line("food", "Health", 60000, { leeway: "target" });
+	const base = [line("salary", "Income", 300000), line("rent", "Housing", 100000)];
+	// Without a key: with the one place its category has.
+	assert.equal(actual(snap("2027-01", [...base, food]), "2027-01", "| Shop | Health | 600.00 |  |  |\n")?.fixed, 0);
+	// Two places in the category: nobody knows, so it is a fixed cost.
+	assert.equal(actual(snap("2027-01", [...base, food, line("care", "Health", 10000)]), "2027-01", "| Shop | Health | 600.00 |  |  |\n")?.fixed, 60000);
+	// The line stopped, or was a one-off of the month before, but was paid all the same.
+	assert.equal(actual(snap("2027-01", [...base, { ...food, stopped: "2027-01" }]), "2027-01", "| Shop | Health | 600.00 |  | food |\n")?.fixed, 0);
+	assert.equal(actual(snap("2027-01", [...base, line("sofa", "Housing", 80000, { leeway: "deferrable", once: true })]), "2027-02", "| Sofa | Housing | 800.00 |  | sofa |\n")?.fixed, 0);
+});

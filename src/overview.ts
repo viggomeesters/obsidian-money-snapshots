@@ -1,5 +1,5 @@
 import { setIcon, type App } from "obsidian";
-import { CHECK_MONTHS, checkState, labelGaps, monthFlow, needsLeeway, needsSplit, sourceParts, yearFlow, yearsOf, type Effect, type Flow, type MonthFlow } from "./flows.ts";
+import { CHECK_MONTHS, checkState, hasMore, labelGaps, monthFlow, needsLeeway, needsSplit, sourceParts, yearFlow, yearsOf, type Effect, type Flow, type MonthFlow } from "./flows.ts";
 import { LineModal } from "./modals.ts";
 import { atLabel, balanceTotals, byCategory, byUnit, categoryOrder, currentOf, dateKey, hasStopped, takesPart, isMonth, isLoan, isSplit, LEEWAY_LABEL, repaymentOf, splitFits, shiftMonth, timeline, wearOf, type Kind, type Line, type PositionType, type Snapshot, type Step } from "./model.ts";
 import { yearBar } from "./year.ts";
@@ -268,8 +268,9 @@ export class Overview {
 		};
 		if (lens === "liquidity") {
 			tile("After fixed costs", data.sum.afterFixed, true);
-			tile("After living", data.sum.afterLiving);
-			tile("Free", data.sum.free);
+			const later = known.some((f) => f.later || f.saving);
+			if (later && known.some((f) => f.living)) tile("After living", data.sum.afterLiving);
+			if (known.some(hasMore)) tile("Free", data.sum.free);
 			const short = known.filter((f) => f.afterFixed < 0);
 			const names = (flows: MonthFlow[]) => flows.map((f) => this.monthName(f.month)).join(", ");
 			const below = known.filter((f) => f.afterFixed >= 0 && f.free < 0);
@@ -299,10 +300,10 @@ export class Overview {
 				value: this.money(value, true),
 				short,
 				cls: [now ? "is-now" : "", flow.snapshot.status === "projection" ? "is-projection" : ""].join(" ").trim(),
-				sub: lens === "liquidity" ? [short ? "short after fixed costs" : "after fixed costs", ...(flow.free === flow.afterFixed || flow.free < 0 ? [] : [`${this.money(flow.free, true)} after everything`])] : [`${this.money(flow.costReserve, true)} upkeep and depreciation`],
+				sub: lens === "liquidity" ? [short ? "short after fixed costs" : "after fixed costs", ...(!hasMore(flow) || flow.free < 0 ? [] : [`${this.money(flow.free, true)} after everything`])] : [`${this.money(flow.costReserve, true)} upkeep and depreciation`],
 				run: () => this.to({ year, month }),
 			});
-			if (lens === "liquidity" && flow.free !== flow.afterFixed && flow.free < 0) block.createSpan({ cls: "fm-block-sub fm-negative", text: `${this.money(flow.free, true)} after everything` });
+			if (lens === "liquidity" && hasMore(flow) && flow.free < 0) block.createSpan({ cls: "fm-block-sub fm-negative", text: `${this.money(flow.free, true)} after everything` });
 			if (now) block.querySelector(".fm-block-head")?.createSpan({ cls: "fm-tag", text: "Now" });
 		}
 	}
@@ -339,11 +340,12 @@ export class Overview {
 			this.stepRow(list, "income", flow.income, "", flow.oneOff ? `of which ${this.money(flow.oneOff)} one-off` : "");
 			this.stepRow(list, "fixed", flow.fixed, "−");
 			this.totalRow(list, "Left after fixed costs", flow.afterFixed, true);
-			this.stepRow(list, "living", flow.living, "−", "your target for the month");
-			this.totalRow(list, "Left after living", flow.afterLiving);
-			this.stepRow(list, "later", flow.later, "−");
-			this.stepRow(list, "saving", flow.saving, "−");
-			this.totalRow(list, "Free", flow.free);
+			// Only what the month has: without living and savings it ends after the fixed costs.
+			if (flow.living) this.stepRow(list, "living", flow.living, "−", "your target for the month");
+			if (flow.living && (flow.later || flow.saving)) this.totalRow(list, "Left after living", flow.afterLiving);
+			if (flow.later) this.stepRow(list, "later", flow.later, "−");
+			if (flow.saving) this.stepRow(list, "saving", flow.saving, "−");
+			if (hasMore(flow)) this.totalRow(list, "Free", flow.free);
 			this.bridge(el, "What it does to your wealth", [
 				["Repayment of mortgage and loans", flow.repayment],
 				["Savings and investing", flow.saving],

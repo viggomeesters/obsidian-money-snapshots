@@ -245,18 +245,25 @@ export interface MonthResult {
 	left: number;
 }
 
-/** The sums of one side of the comparison. A line counts where its forecast puts it, such as a target with living; any other goes by its category. */
+/**
+ * The sums of one side of the comparison. A line counts where its forecast puts
+ * it, such as a target with living, also when that line skips the month. Any
+ * other goes with the forecast lines of its category when those all count in
+ * one place, else by the category's role.
+ */
 export function resultFrom(compared: BudgetActual, side: "budget" | "actual", rules: CategoryRule[]): MonthResult {
-	const planned = compared.budget ? linesIn(compared.budget, compared.month) : [];
-	const steps = new Map(planned.map((l) => [l.key, stepOf(l, rules)]));
+	const planned = (compared.budget?.lines ?? []).map((l) => ({ key: l.key, category: l.category.toLowerCase(), step: stepOf(l, rules) })).filter((l) => l.step !== "reserve");
+	const steps = new Map(planned.map((l) => [l.key, l.step]));
 	let [income, out, fixed] = [0, 0, 0];
-	for (const row of compared.rows)
+	for (const row of compared.rows) {
+		const inCategory = new Set(planned.filter((l) => l.category === row.category.toLowerCase()).map((l) => l.step));
+		const usual = row.role !== "expense" ? null : inCategory.size === 1 ? [...inCategory][0] : "fixed";
 		for (const key of row.keys) {
 			if (row.role === "income") income += key[side];
 			else out += key[side];
-			const step = steps.get(key.key) ?? "reserve";
-			if (step === "fixed" || (step === "reserve" && row.role === "expense")) fixed += key[side];
+			if ((steps.get(key.key) ?? usual) === "fixed") fixed += key[side];
 		}
+	}
 	return { income, out, fixed, afterFixed: income - fixed, left: income - out };
 }
 
