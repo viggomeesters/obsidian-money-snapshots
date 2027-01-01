@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.6.0] - 2027-01-01
+
 ### Added
 
 - The history of a line: click its name, or the label of its type such as *Internet*, for a row per month with who it was with and the amount, one provider after the other (#41).
@@ -13,7 +15,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
-- The month screen is calmer: one tile to pick a scenario, short lines with coloured labels, and no explanatory sentences. Lines that stopped are folded away per category (#41).
+- The month screen is calmer: one tile to pick a scenario, short lines with coloured labels, and hardly any explanatory sentences. Lines that stopped are folded away per category, and the twelve months no longer count the scenarios (#41).
+- *Side by side*, *What changed* and the changes on *Trends* compare amounts per month, so the month a yearly bill falls in is no change (#41).
 - If you added columns of your own named *Provider*, *Owner*, *Account*, *Every* or *Due* to a budget, or a Dutch name for them such as *Rekening* or *Ritme*, they are now read as labels. *Every* and *Due* can change the totals; rename them to keep them out (#41).
 
 ### Fixed
