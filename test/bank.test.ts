@@ -1,7 +1,7 @@
 // Every amount, account and name here is invented.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { budgetActual, checksPass, isBank, parseCheck, sortBankMonths, toBankMonth } from "../src/bank.ts";
+import { budgetActual, checksPass, isBank, overForecast, parseCheck, sortBankMonths, toBankMonth, type BankMonth } from "../src/bank.ts";
 import { budgetFor, DEFAULT_CATEGORIES, toSnapshot, type Snapshot } from "../src/model.ts";
 
 const BANK = `---
@@ -141,6 +141,35 @@ test("budget and actual per category and per key", () => {
 	assert.deepEqual(row("Living")?.keys.map((k) => [k.key, k.budget, k.actual, k.delta]), [["living", 60000, 64025, 4025]]);
 	assert.deepEqual([row("Living")?.budget, row("Living")?.actual], [60000, 64025]);
 	assert.equal(row("Living")?.role, "living");
+});
+
+test("what went over the forecast most is named, income left out", () => {
+	const month = toBankMonth("bank.md", { finance: "bank", period: "2027-01" }, BANK);
+	assert.ok(month);
+	const compared = budgetActual(month, [DEC], DEFAULT_CATEGORIES);
+	const told = overForecast(compared);
+	// 20.00 energy, 85.00 bike and 40.25 living more than planned; the extra income is no part of it.
+	assert.equal(told?.delta, 14525);
+	assert.deepEqual([told?.most?.category, told?.most?.delta, told?.most?.line], ["Transport", 8500, "Bike repair"]);
+	// One payment says nothing more; of several the largest ones are told too.
+	const living = (actual: BankMonth) => {
+		const result = budgetActual(actual, [DEC], DEFAULT_CATEGORIES);
+		return overForecast({ ...result, rows: result.rows.filter((r) => r.category === "Living") })?.most;
+	};
+	assert.deepEqual([living(month)?.delta, living(month)?.payments], [4025, []]);
+	const washer = { label: "Washing machine", category: "Living", cents: 70000, note: "", key: "" };
+	assert.deepEqual(living({ ...month, lines: [...month.lines, washer] })?.payments.map((p) => p.label), ["Washing machine", "Groceries"]);
+	const refund = { label: "Refund", category: "Living", cents: -5000, note: "", key: "" };
+	assert.deepEqual(living({ ...month, lines: [...month.lines, washer, refund] })?.payments.map((p) => p.label), ["Washing machine", "Groceries"]);
+	assert.equal(living({ ...month, lines: month.lines })?.line, "Groceries");
+	// A note with only totals has nothing to compare per line.
+	assert.equal(overForecast(budgetActual({ ...month, lines: [] }, [DEC], DEFAULT_CATEGORIES)), null);
+	// More to savings is more out of the account, but no overrun.
+	const fund = { label: "Fund", category: "Savings", cents: 50000, note: "", key: "" };
+	const saved = overForecast(budgetActual({ ...month, lines: [...month.lines, fund] }, [DEC], DEFAULT_CATEGORIES));
+	assert.deepEqual([saved?.delta, saved?.costs, saved?.most?.category], [64525, 14525, "Transport"]);
+	assert.equal(overForecast({ ...compared, budget: null }), null);
+	assert.equal(overForecast({ ...compared, rows: compared.rows.filter((r) => r.category === "Housing") })?.most, null);
 });
 
 test("without a budget in the month every row has a budget of 0", () => {

@@ -28,7 +28,7 @@ export interface Nav {
 export const HOME: Nav = { lens: null, year: null, month: null, step: null, category: null, line: null };
 
 export const LENS_INFO: Record<Lens, { label: string; icon: string }> = {
-	liquidity: { label: "Liquidity", icon: "wallet" },
+	liquidity: { label: "Cash flow", icon: "wallet" },
 	costs: { label: "Costs", icon: "receipt" },
 	wealth: { label: "Wealth", icon: "landmark" },
 };
@@ -467,7 +467,7 @@ export class Overview {
 			this.stepRow(list, "fixed", flow.costFixed, "", flow.repayment ? "without repayment" : "");
 			this.stepRow(list, "living", flow.costLiving, "+");
 			this.stepRow(list, "later", flow.costLater, "+");
-			this.stepRow(list, "reserve", flow.costReserve, "+", "not paid yet");
+			this.stepRow(list, "reserve", flow.costReserve, "+", "set aside, not paid");
 			this.totalRow(list, "Costs", flow.costs, true);
 			this.bridge(el, "From costs to the bank", this.costBridge(flow), ["Leaves the bank", flow.income - flow.free]);
 		}
@@ -658,14 +658,14 @@ export class Overview {
 	private countsIn(line: Line, effect: Effect): string {
 		switch (effect.step) {
 			case "income":
-				return "Liquidity";
+				return "Cash flow";
 			case "saving":
-				return "Liquidity and wealth; no cost";
+				return "Cash flow and wealth; no cost";
 			case "reserve":
-				return "Costs; in liquidity once it is paid";
+				return "Costs; in cash flow once it is paid";
 			default:
-				if (wearOf(line) && effect.cost === 0) return "Liquidity; the cost is in the amount set aside";
-				return effect.wealth ? "Liquidity; the interest in costs, the repayment in wealth" : "Liquidity and costs";
+				if (wearOf(line) && effect.cost === 0) return "Cash flow; the cost is in the amount set aside";
+				return effect.wealth ? "Cash flow; the interest in costs, the repayment in wealth" : "Cash flow and costs";
 		}
 	}
 

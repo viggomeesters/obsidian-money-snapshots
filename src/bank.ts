@@ -281,6 +281,30 @@ export function resultFrom(compared: BudgetActual, side: "budget" | "actual", ru
 	return { income, out, fixed, afterFixed: income - fixed, left: income - out };
 }
 
+/** The category that went over its forecast most, and what did it: one budget line, or the largest of several payments. */
+export interface Overrun {
+	category: string;
+	delta: number;
+	line: string;
+	payments: BankLine[];
+}
+
+/** What went out against the forecast; null without a forecast or without lines to compare. `costs` leaves savings out: putting more aside is no overrun. */
+export function overForecast(compared: BudgetActual): { delta: number; costs: number; most: Overrun | null } | null {
+	if (!compared.budget || !compared.rows.some((r) => r.keys.some((k) => k.lines.length))) return null;
+	const out = compared.rows.filter((r) => r.role !== "income");
+	const delta = out.reduce((t, r) => t + r.delta, 0);
+	const spent = out.filter((r) => r.role !== "savings");
+	const costs = spent.reduce((t, r) => t + r.delta, 0);
+	const [row] = spent.filter((r) => r.delta > 0).sort((a, b) => b.delta - a.delta);
+	if (!row) return { delta, costs, most: null };
+	const [key] = [...row.keys].sort((a, b) => b.delta - a.delta);
+	const paid = key.lines.filter((l) => l.cents > 0).sort((a, b) => b.cents - a.cents);
+	// One payment without a key of its own, such as on a budget for living, says more than the name of that budget.
+	const line = paid.length === 1 && !paid[0].key ? paid[0].label : key.key ? key.label : "";
+	return { delta, costs, most: { category: row.category, delta: row.delta, line, payments: paid.length > 1 ? paid.slice(0, 2) : [] } };
+}
+
 /** What really came in and went out, from the lines, or from the totals in the properties when the note has no lines; null when it has neither. */
 export function resultOf(month: BankMonth, compared: BudgetActual, rules: CategoryRule[]): MonthResult | null {
 	if (month.lines.length) return resultFrom(compared, "actual", rules);

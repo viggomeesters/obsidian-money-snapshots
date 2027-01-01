@@ -54,12 +54,12 @@ All figures in the screenshots are invented.
 
 You want to know where you stand, not to log every purchase. Twice a year you open a spreadsheet, type in the rent, the insurance and the savings again, and lose the old version. When something big is coming, a new job, a move, a child, you want to see what it does to the month before it happens.
 
-The *Overview* tab brings it together: liquidity, costs and wealth. Under it Money Snapshots keeps two things, each on its own tab: your *Months* (what each month brings in and costs) and your *Assets and debts* (what you own and owe). A snapshot is the whole picture at one moment, with a name such as *After the summer* or *Second child*.
+The *Overview* tab brings it together: cash flow, costs and wealth. Under it Money Snapshots keeps two things, each on its own tab: your *Months* (what each month brings in and costs) and your *Assets and debts* (what you own and owe). A snapshot is the whole picture at one moment, with a name such as *After the summer* or *Second child*.
 
 - **You see what is left, in steps.** After fixed costs, after living, and free; next to it what the month really costs, and what it adds to what you own.
 - **You see where the money goes.** Income, fixed costs, savings and what is left for living, per month, with a list of what changed since the previous snapshot.
 - **You can plan ahead.** Every month has a forecast, with as many scenarios next to it as you like. Switch a line off for one month, compare, and make the scenario you choose the forecast.
-- **You see each month in three ways.** *Liquidity* is what the bank really pays and receives; *Basic* is the usual month without one-offs; *Costs* puts every amount in the month it is for, so a yearly bill or a late first payment does not make one month look bad.
+- **You see each month in three ways.** *Cash flow* is what the bank really pays and receives; *Usual month* is the usual month without one-offs; *Costs* puts every amount in the month it is for, so a yearly bill or a late first payment does not make one month look bad.
 - **You do it once per change.** A snapshot counts until the next one starts, and a new one begins as a copy of the last, so you only change what differs.
 - **It stays yours.** Every snapshot is an ordinary note with a table. You can read and edit it without this plugin, and nothing leaves your vault.
 
@@ -81,7 +81,7 @@ Next time, make a new snapshot from the last one and change what differs.
 
 A snapshot is one Markdown note with a `finance` property and a table of lines; the plugin finds these notes wherever they live and writes only the rows you change and the totals. The table is the truth, so you can edit it by hand.
 
-- [Overview](docs/overview.md): liquidity, costs and wealth, how they fit together, and labels per line.
+- [Overview](docs/overview.md): cash flow, costs and wealth, how they fit together, and labels per line.
 - [Snapshot notes](docs/snapshot-notes.md): the properties, the table and how the sums work, with an example note.
 - [Bank months](docs/bank-months.md): the note a monthly bank export writes, the bank tab and the actuals next to the forecast.
 - [Settings](docs/settings.md): folders, currency and your own budget categories.
@@ -91,7 +91,7 @@ A snapshot is one Markdown note with a `finance` property and a table of lines; 
 
 ## Status and privacy
 
-The latest release is 0.11.1. See the [changelog](CHANGELOG.md). Tested on desktop (Linux), not yet on mobile.
+The latest release is 0.12.0. See the [changelog](CHANGELOG.md). Tested on desktop (Linux), not yet on mobile.
 
 Money Snapshots reads the notes in your vault with a snapshot category (`finance-budget`, `finance-balance`, `finance-series`) or a `finance` property (bank months only ever read), and to find them it goes through the list of your Markdown notes. It makes new snapshot notes in the folders you chose and changes a snapshot note, wherever it lives, only when you edit it in the cockpit, through Obsidian's own file API. It also reads `.bubble-vault/profile.toml` when the vault has one, looks through the file list for the vault's status view, and on desktop puts a Finder link with the vault's folder on your disk in a new snapshot note, as other Bubble Vault events have (a profile setting can turn it off). It makes no network requests, collects nothing and has no telemetry.
 

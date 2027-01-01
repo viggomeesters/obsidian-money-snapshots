@@ -2,7 +2,7 @@ import { setIcon } from "obsidian";
 import { iconButton } from "./head.ts";
 import { budgetActual, resultOf, type BankMonth, type MonthResult } from "./bank.ts";
 import { sharesBy, type Perspective } from "./covers.ts";
-import { effectsOf, flowOf, oneOffsOf, yearFlow, yearSpan } from "./flows.ts";
+import { effectsOf, flowOf, hasMore, oneOffsOf, yearFlow, yearSpan } from "./flows.ts";
 import { atLabel, dateKey, shortMonth, type Snapshot } from "./model.ts";
 import type MoneySnapshots from "./main.ts";
 
@@ -27,7 +27,7 @@ export function yearsShown(plugin: MoneySnapshots): { first: string; last: strin
  * A year as twelve blocks that stay in place, January to December. Each shows
  * what the forecast leaves after fixed costs, and what was really left then
  * once the bank month is there. By costs or basic every amount stands in the month it is
- * for, which no bank month can confirm. A mark says that one-offs make the difference. Every month can be opened, also an empty one.
+ * for, which no bank month can confirm. A month that ends short after everything says so. A mark says that one-offs make the difference. Every month can be opened, also an empty one.
  */
 export function yearBar(parent: HTMLElement, plugin: MoneySnapshots, year: string, month: string | null, open: (month: string) => void, turn: (year: string) => void, perspective: Perspective = "liquidity"): void {
 	const snapshots = plugin.snapshots("budget");
@@ -44,7 +44,8 @@ export function yearBar(parent: HTMLElement, plugin: MoneySnapshots, year: strin
 	for (const { month: one, flow } of yearFlow(snapshots, year, plugin.settings.categories).months) {
 		const bank = perspective === "liquidity" ? bankOf(plugin, one) : null;
 		const effects = !flow ? [] : perspective === "liquidity" ? flow.effects : effectsOf(sharesBy(perspective, snapshots, one).map((s) => s.line), plugin.settings.categories);
-		const left = flow ? flowOf(effects).afterFixed : null;
+		const sums = flow ? flowOf(effects) : null;
+		const left = sums?.afterFixed ?? null;
 		const usual = oneOffsOf(effects).without.afterFixed;
 		const result = bank ? resultIn(plugin, bank, snapshots) : null;
 		const active = one === month;
@@ -57,6 +58,12 @@ export function yearBar(parent: HTMLElement, plugin: MoneySnapshots, year: strin
 			name.createSpan({ cls: "fm-hidden", text });
 		}
 		block.createSpan({ cls: ["fm-month-value", left !== null && left < 0 ? "fm-negative" : ""], text: left === null ? "–" : plugin.money(left, true) });
+		// What is left after fixed costs can look fine while the month ends short. Once the month is closed the bank says whether it did.
+		const end = bank?.complete ? (result?.left ?? 0) : sums && hasMore(sums) ? sums.free : 0;
+		if (end < 0) {
+			const short = block.createSpan({ cls: "fm-month-short fm-negative", text: `${plugin.money(-end, true)} short`, attr: { title: `${plugin.money(-end)} short after living and savings` } });
+			short.createSpan({ cls: "fm-hidden", text: " after everything" });
+		}
 		if (bank) {
 			const actual = block.createSpan({ cls: ["fm-month-actual", (result?.afterFixed ?? 0) < 0 ? "fm-negative" : ""] });
 			setIcon(actual.createSpan({ cls: "fm-month-check" }), bank.complete ? "check" : "circle-dashed");
