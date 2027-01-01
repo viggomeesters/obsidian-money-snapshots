@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.8.0] - 2027-01-01
+
+### Added
+
+- Two ways to look at the *Months* tab. *Liquidity* is what the bank pays and receives in the month; *Costs* puts every amount in the month it is for. The twelve months, the totals, the lines and the scenarios follow (#53).
+- *Is for* under *Edit*, an optional column `Covers` in the note: the months a payment is for, such as the month before, the quarter before or the whole calendar year (#53).
+
+### Changed
+
+- The costs in the overview follow those months too (#53).
+
+### Removed
+
+- The choice between amounts per month, quarter and year, and the line *At the bank in …*: the two buttons take their place (#53).
+
 ## [0.7.1] - 2027-01-01
 
 ### Changed

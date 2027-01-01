@@ -1,6 +1,7 @@
 import { setIcon } from "obsidian";
 import { budgetActual, resultOf, type BankMonth, type MonthResult } from "./bank.ts";
-import { yearFlow, yearSpan } from "./flows.ts";
+import { sharesIn, type Perspective } from "./covers.ts";
+import { effectsOf, flowOf, yearFlow, yearSpan } from "./flows.ts";
 import { atLabel, dateKey, shortMonth, type Snapshot } from "./model.ts";
 import type MoneySnapshots from "./main.ts";
 
@@ -17,9 +18,10 @@ export function resultIn(plugin: MoneySnapshots, bank: BankMonth, snapshots: Sna
 /**
  * A year as twelve blocks that stay in place, January to December. Each shows
  * what the forecast leaves after fixed costs, and what was really left then
- * once the bank month is there. Every month can be opened, also an empty one.
+ * once the bank month is there. By costs every amount stands in the month it is
+ * for, which no bank month can confirm. Every month can be opened, also an empty one.
  */
-export function yearBar(parent: HTMLElement, plugin: MoneySnapshots, year: string, month: string | null, open: (month: string) => void, turn: (year: string) => void): void {
+export function yearBar(parent: HTMLElement, plugin: MoneySnapshots, year: string, month: string | null, open: (month: string) => void, turn: (year: string) => void, perspective: Perspective = "liquidity"): void {
 	const snapshots = plugin.snapshots("budget");
 	const today = dateKey(new Date());
 	const span = yearSpan([...snapshots.map((s) => s.at), ...plugin.bankMonths().map((m) => m.period)], today);
@@ -40,13 +42,14 @@ export function yearBar(parent: HTMLElement, plugin: MoneySnapshots, year: strin
 	step(1, "chevron-right", "Next year");
 	const grid = box.createDiv({ cls: "fm-months" });
 	for (const { month: one, flow } of yearFlow(snapshots, year, plugin.settings.categories).months) {
-		const bank = bankOf(plugin, one);
+		const bank = perspective === "liquidity" ? bankOf(plugin, one) : null;
+		const left = !flow ? null : perspective === "liquidity" ? flow.afterFixed : flowOf(effectsOf(sharesIn(snapshots, one).map((s) => s.line), plugin.settings.categories)).afterFixed;
 		const result = bank ? resultIn(plugin, bank, snapshots) : null;
 		const active = one === month;
 		const block = grid.createEl("button", { cls: ["fm-month", active ? "is-active" : "", one === today.slice(0, 7) ? "is-now" : "", flow || bank ? "" : "is-empty"], attr: { type: "button", "aria-pressed": String(active), "data-hold": `month ${one}` } });
 		const name = block.createSpan({ cls: "fm-month-name" });
 		name.createSpan({ text: shortMonth(one, false, plugin.locale) });
-		block.createSpan({ cls: ["fm-month-value", flow && flow.afterFixed < 0 ? "fm-negative" : ""], text: flow ? plugin.money(flow.afterFixed, true) : "–" });
+		block.createSpan({ cls: ["fm-month-value", left !== null && left < 0 ? "fm-negative" : ""], text: left === null ? "–" : plugin.money(left, true) });
 		// Every block has the line of the actuals, so the row keeps its height.
 		const actual = block.createSpan({ cls: ["fm-month-actual", (result?.afterFixed ?? 0) < 0 ? "fm-negative" : ""] });
 		if (bank) {

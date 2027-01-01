@@ -1,5 +1,5 @@
 import { Modal, Notice, Setting, type App } from "obsidian";
-import { atLabel, changesByMonth, cleanCell, dateKey, isDate, isMonth, KIND_INFO, EVERIES, EVERY_LABEL, parseDue, parseEvery, type Every, LEEWAY_LABEL, LEEWAYS, linesFor, newKey, nextMonth, parseAmount, parseLeeway, parseMonth, parseStatus, storeAmount, type Kind, type Leeway, type Line, type PositionType, type Snapshot, type Status, unusedName } from "./model.ts";
+import { atLabel, changesByMonth, cleanCell, dateKey, isDate, isMonth, KIND_INFO, EVERIES, EVERY_LABEL, parseDue, parseEvery, type Every, LEEWAY_LABEL, LEEWAYS, linesFor, newKey, nextMonth, parseAmount, parseCovers, parseLeeway, parseMonth, parseStatus, storeAmount, type Kind, type Leeway, type Line, type PositionType, type Snapshot, type Status, unusedName } from "./model.ts";
 import type MoneySnapshots from "./main.ts";
 
 function onEnter(input: HTMLInputElement, run: () => void): void {
@@ -175,6 +175,7 @@ export class LineModal extends Modal {
 	private account: string;
 	private every: Every | null;
 	private due: string;
+	private covers: string;
 	private stopped: string;
 	private once: boolean;
 	private paid: boolean;
@@ -213,6 +214,7 @@ export class LineModal extends Modal {
 		this.account = line?.account ?? "";
 		this.every = line?.every ?? null;
 		this.due = line?.due ?? "";
+		this.covers = line?.covers ?? "";
 		this.stopped = line?.stopped ?? "";
 		this.once = line?.once ?? false;
 		this.paid = line?.paid ?? false;
@@ -285,6 +287,7 @@ export class LineModal extends Modal {
 					onEnter(text.inputEl, submit);
 				});
 			months.settingEl.toggle(this.every !== null);
+			this.coversField(contentEl, submit);
 			this.choice(contentEl, "Provider", "provider", "Who you pay, or who pays you.", submit);
 			this.choice(contentEl, "Type", "sort", "What it is, such as Internet or Salary. Lines of one type share their history.", submit);
 			this.choice(contentEl, "Person", "owner", "", submit);
@@ -326,6 +329,35 @@ export class LineModal extends Modal {
 				onEnter(text.inputEl, submit);
 				if (this.line) window.setTimeout(() => text.inputEl.select(), 0);
 			});
+	}
+
+	/** Which months a payment is for: a few usual ones to pick, or months of your own. */
+	private coversField(el: HTMLElement, submit: () => void): void {
+		const usual: Record<string, string> = { "": "The month it is paid in", "previous month": "The month before", "next month": "The month after", "previous quarter": "The quarter before", year: "The whole calendar year" };
+		const own = "own";
+		let isOwn = !(this.covers in usual);
+		new Setting(el)
+			.setName("Is for")
+			.setDesc("Under costs the amount counts there.")
+			.addDropdown((dropdown) => {
+				for (const [value, label] of Object.entries(usual)) dropdown.addOption(value, label);
+				dropdown
+					.addOption(own, "Other months")
+					.setValue(isOwn ? own : this.covers)
+					.onChange((value) => {
+						isOwn = value === own;
+						this.covers = isOwn ? "" : value;
+						months.settingEl.toggle(isOwn);
+					});
+			});
+		const months = new Setting(el)
+			.setName("Which months")
+			.setDesc("Such as 2027-01, or 2027-01 to 2027-06. With days a part of a month counts for its part.")
+			.addText((text) => {
+				text.setPlaceholder("2027-01 to 2027-06").setValue(isOwn ? this.covers : "").onChange((value) => (this.covers = value.trim()));
+				onEnter(text.inputEl, submit);
+			});
+		months.settingEl.toggle(isOwn);
 	}
 
 	/** A text field that offers what other lines have there. */
@@ -434,8 +466,13 @@ export class LineModal extends Modal {
 			new Notice("The month is a number from 1 to 12.");
 			return;
 		}
+		const covers = parseCovers(this.covers);
+		if (this.covers && !covers) {
+			new Notice("Write the months it is for as 2027-01, or 2027-01 to 2027-06.");
+			return;
+		}
 		const key = this.line?.key ?? null;
-		const values = { provider: this.provider, account: this.account, every: this.every, due, label: this.label, category: this.category, type: this.type, owner: this.owner, cents, note: this.note, sort: this.sort, leeway: this.leeway, origin: this.origin, checked: this.checked, unit: this.unit, stopped: this.stopped, once: this.once, paid: this.paid, interest, repayment };
+		const values = { provider: this.provider, account: this.account, every: this.every, due, covers, label: this.label, category: this.category, type: this.type, owner: this.owner, cents, note: this.note, sort: this.sort, leeway: this.leeway, origin: this.origin, checked: this.checked, unit: this.unit, stopped: this.stopped, once: this.once, paid: this.paid, interest, repayment };
 		// Only what was changed in this dialog, so an amount saved in the meantime stays.
 		const opened = this.line;
 		const changed = opened ? (Object.fromEntries(Object.entries(values).filter(([field, value]) => (value ?? "") !== (opened[field as keyof Line] ?? ""))) as Partial<Line>) : {};

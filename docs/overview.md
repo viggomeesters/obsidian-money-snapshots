@@ -34,11 +34,11 @@ A step the month has no lines for is left out. What is left at the end is **Free
 
 ![February 2027 on the Months tab: the year as twelve blocks, the forecast with a scenario and the actual next to it, and the lines with a check box each](images/budget-snapshot.png)
 
-Everything lands on a month. The *Months* tab shows the year as twelve blocks, January to December, each with what the forecast leaves after fixed costs. A check mark gives what it really was. Below it is the open month, with:
+Everything lands on a month. The *Months* tab shows the year as twelve blocks, January to December, each with what the forecast leaves after fixed costs. Two buttons above it choose between [liquidity and costs](#liquidity-and-costs-per-month). Under *Liquidity* a check mark gives what it really was. Below it is the open month, with:
 
 - **Forecast**: what you expect. One forecast counts per month. A month without its own carries on from the one before; *Forecast for this month only* makes it one, and the months after then follow that new one.
 - **Scenario**: pick one from the menu, or make a new one: as many as you like, each a copy you can change freely. They count nowhere and show the difference with the forecast. *Make this the forecast* swaps the two.
-- **Actual**: what the bank says once the month is closed, per category next to the forecast. It comes from a [bank month](bank-months.md).
+- **Actual**: what the bank says once the month is closed, per category next to the forecast, under *Liquidity*. It comes from a [bank month](bank-months.md).
 
 Click **Left after fixed costs**, **Income** or **Fixed costs** for the calculation behind it:
 
@@ -65,11 +65,30 @@ The check box works on this forecast only; after a stop it lets the line count a
 
 The choices in the menu also change the later forecasts that hold the same line, by key and name; confirmed ones stay as they were.
 
-## Not every month
+## Liquidity and costs per month
 
-A line that is paid per quarter, half-year or year has the amount of one payment, and the months it is paid in. The open month shows what every line comes to **per month**, so a quarterly bill of 300 stands there as 100, in every month. A label such as *€300.00 in Jan, Apr, Jul, Oct* says what is really paid and when. Choose **Per quarter** or **Per year** to see all lines and totals over that time; a one-off stays the same in each.
+The two buttons at the top of the *Months* tab say how you look at the months. The twelve blocks, the totals, the lines and the scenarios all follow.
 
-Your bank pays the whole amount in the months of payment and nothing in the others. The twelve months and the actuals go by that, so they show the month in which the bill really comes. When it differs from the amounts per month, the line *At the bank in …* under the totals says what is left then. In *Costs* it counts evenly in every month. That share follows the months in which the line takes part, so switching off the month of payment, or stopping a line right after it, makes the two differ over the year. *Side by side* and *What changed* compare the amounts per month. When you do not know the month yet, every month pays its share and the label says *month unknown* (*spread* in the overview and the history).
+- **Liquidity**: what your bank really receives and pays in the month. A quarterly bill of 300 stands there as 300 in the month it comes and as nothing in the others, so months differ. The actuals stand here.
+- **Costs**: every amount in the month it is for. The same bill is 100 in every month, so months look alike and a change stands out.
+
+Both hold the same lines, income and repayment included; only the month differs. (The *Costs* of the overview go one step further: no repayment, and upkeep and wear in it.)
+
+A line that is paid per quarter, half-year or year is spread by itself: **Paid** says how often, and its amount is that of one payment. When a payment is for other months than the one it is paid in, say so under *Edit* → **Is for**:
+
+| Is for | Example |
+| --- | --- |
+| The month before | A mortgage that is collected on the first of the next month. |
+| The month after | An allowance or a daycare bill that comes ahead. |
+| The quarter before | Child benefit that is paid once the quarter is over. |
+| The whole calendar year | A tax refund for 2027 that is paid in ten parts from March on. |
+| Other months | A first payment for the middle of January to the end of February: `2027-01-15 to 2027-02-28`. |
+
+Under *Costs* the payment then counts in those months. Such a line has no check box there: *Edit* and the menu work on the month it is paid in, and you switch a payment off under *Liquidity*. When the month itself has no such line, for example because the first payment comes later, a label such as *Paid in Mar 27* says where it is. A scenario counts as if its changes hold for those payments too. The payment before the first one that says so counts in its own month, so nothing counts twice or falls out.
+
+A payment is found up to two years after the month it is for. With months of your own every payment of the line goes to those months. Let the line stop after its last payment, or later payments go there too.
+
+In the *Costs* of the overview, expenses follow the same months; income stands there in the month it comes in. A line's share follows the months in which it takes part, so switching off the month of payment, or stopping a line right after it, makes the two differ over the year. *Side by side* and *What changed* compare the amounts per month. When you do not know the month yet, every month pays its share and the label says *month unknown* (*spread* in the overview and the history).
 
 ## History
 
@@ -84,7 +103,7 @@ The history reads your confirmed snapshots and forecasts, never a scenario. Amou
 ![March by its costs, with the way from costs to what leaves the bank](images/overview-costs.png)
 
 - Added to your wealth = free + repayment + savings and investing.
-- Leaves the bank = costs − upkeep and depreciation that were not paid + payments from what was set aside + repayment + savings and investing.
+- Leaves the bank = costs − upkeep and depreciation that were not paid + payments from what was set aside + repayment + savings and investing ± what is paid in another month than it is for.
 
 **Upkeep and depreciation** (a line with the type `Upkeep` or `Depreciation`) are a cost every month, while nothing leaves the bank. When you really pay for it, add a line of the same type with *Paid* on, usually as a one-off: it leaves the bank. Does the same snapshot also set an amount aside for that type, then that amount is the cost and the payment is not counted as a cost again. Without such an amount the payment itself is the cost.
 

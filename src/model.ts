@@ -60,6 +60,8 @@ export interface Line {
 	every?: Every | null;
 	/** Budget: the months of the year it is paid in, `1, 4, 7, 10`; empty when nobody knows yet. */
 	due?: string;
+	/** Budget: the months a payment is for when that is not the month it is paid in, in the form `parseCovers` gives; empty otherwise. */
+	covers?: string;
 	/** Set by `linesIn` on a line that is not paid every month: the amount of one payment, while `cents` is what the month pays. Never stored. */
 	payment?: number;
 	/** Budget: the part of a mortgage or loan payment that is interest. */
@@ -258,7 +260,7 @@ export function categoryIndex(category: string, rules: CategoryRule[]): number {
 
 // --- The table of lines ---
 
-type Field = "label" | "category" | "type" | "owner" | "amount" | "note" | "key" | "leeway" | "source" | "checked" | "unit" | "stopped" | "skipped" | "once" | "paid" | "interest" | "repayment" | "provider" | "account" | "every" | "due";
+type Field = "label" | "category" | "type" | "owner" | "amount" | "note" | "key" | "leeway" | "source" | "checked" | "unit" | "stopped" | "skipped" | "once" | "paid" | "interest" | "repayment" | "provider" | "account" | "every" | "due" | "covers";
 
 const HEADER_FIELD: Record<string, Field> = {
 	line: "label",
@@ -325,6 +327,8 @@ const HEADER_FIELD: Record<string, Field> = {
 	due: "due",
 	"paid in": "due",
 	"betaald in": "due",
+	covers: "covers",
+	"geldt voor": "covers",
 };
 
 const COLUMNS: Record<Kind, { field: Field; header: string }[]> = {
@@ -356,6 +360,7 @@ const OPTIONAL_COLUMNS: Record<Kind, { field: Field; header: string }[]> = {
 		{ field: "account", header: "Account" },
 		{ field: "every", header: "Every" },
 		{ field: "due", header: "Due" },
+		{ field: "covers", header: "Covers" },
 		{ field: "leeway", header: "Leeway" },
 		{ field: "source", header: "Source" },
 		{ field: "checked", header: "Checked" },
@@ -664,6 +669,7 @@ function readTable(text: string[], kind?: Kind): ReadTable {
 			account: cell(row, "account"),
 			every: parseEvery(cell(row, "every")),
 			due: parseDue(cell(row, "due")),
+			covers: parseCovers(cell(row, "covers")),
 			cells: row,
 			source: text[table.start + 2 + index],
 		};
@@ -674,6 +680,7 @@ function readTable(text: string[], kind?: Kind): ReadTable {
 			const every = cell(row, "every");
 			if (every && !line.every && !EVERY_WORDS.month.includes(every.trim().toLowerCase())) problems.push(`"${label}" is paid every "${every}", which is not one of month, ${EVERIES.join(", ")}; it counts every month.`);
 			if (cell(row, "due") && !line.due) problems.push(`"${label}" is paid in "${cell(row, "due")}", which names no month such as 4 or 1, 7; it is spread over the year.`);
+			if (cell(row, "covers") && !line.covers) problems.push(`"${label}" covers "${cell(row, "covers")}", which is not "previous month", "next month", "previous quarter", "year" or months such as 2027-01 to 2027-06; it counts in the month it is paid.`);
 			const unread = unreadMonths(cell(row, "skipped"));
 			if (unread.length) problems.push(`"${label}" skips "${unread.join(", ")}", which is no month such as 2027-02; it counts then.`);
 			for (const field of ["interest", "repayment"] as const) if (cell(row, field) && line[field] === null) problems.push(`"${label}" has no readable ${field}.`);
@@ -731,6 +738,7 @@ function fieldText(line: Line, field: Field, kind: Kind): string {
 		case "provider":
 		case "account":
 		case "due":
+		case "covers":
 			return line[field] ?? "";
 		case "every":
 			return line.every ?? "";
@@ -763,6 +771,8 @@ function cellValue(cell: string, field: Field, kind: Kind): string {
 			return parseEvery(cell) ?? "";
 		case "due":
 			return parseDue(cell);
+		case "covers":
+			return parseCovers(cell);
 		case "once":
 		case "paid":
 			return isYes(cell) ? "yes" : "";
@@ -1088,6 +1098,31 @@ export function wearOf(line: Line): "upkeep" | "depreciation" | null {
 	return RESERVE_WORDS.upkeep.includes(word) ? "upkeep" : RESERVE_WORDS.depreciation.includes(word) ? "depreciation" : null;
 }
 
+const COVERS_WORDS: Record<string, string> = {
+	"previous month": "previous month",
+	"vorige maand": "previous month",
+	"next month": "next month",
+	"volgende maand": "next month",
+	"previous quarter": "previous quarter",
+	"vorig kwartaal": "previous quarter",
+	year: "year",
+	"calendar year": "year",
+	jaar: "year",
+	kalenderjaar: "year",
+};
+
+/** The months a payment is for: `previous month`, `next month`, `previous quarter`, `year` (the calendar year it is paid in), or months or days such as `2027-01 to 2027-06`; empty when it is none of these. */
+export function parseCovers(text: string): string {
+	const raw = text.trim().toLowerCase().replace(/\s+/g, " ");
+	const word = Object.entries(COVERS_WORDS).find(([name]) => name === raw);
+	if (word) return word[1];
+	const ends = raw.split(/ (?:to|until|tot en met|t\/m) /);
+	if (ends.length > 2) return "";
+	const [from, to] = [ends[0], ends[ends.length - 1]];
+	const fits = (isMonth(from) && isMonth(to)) || (isDate(from) && isDate(to));
+	return !fits || from > to ? "" : from === to ? from : `${from} to ${to}`;
+}
+
 /** Whether the type says the line pays off a mortgage or a loan. */
 export function isLoan(line: Line): boolean {
 	return parseType(line.sort ?? "") === "debt";
@@ -1228,7 +1263,7 @@ export function planLineChange(snapshots: Snapshot[], key: string, change: Parti
 	let create: Line[] | null = null;
 	// A label that moves the line to another total, such as its category, changes what the month adds up to.
 	const moves = stepOf(old, rules) !== stepOf(changed, rules) || isLoan(old) !== isLoan(changed);
-	if (from !== base.at && (moves || ([...PAY, "provider", "once", "category", "paid"] as const).some(differs))) {
+	if (from !== base.at && (moves || ([...PAY, "provider", "once", "category", "paid", "covers"] as const).some(differs))) {
 		if (old.once && changed.once) return "A one-off line only counts in the first month of its forecast.";
 		if (hasStopped(changed, from)) return "The line has stopped by then.";
 		// Kept in the copy whatever the old line says about stopping: the changed one decides.

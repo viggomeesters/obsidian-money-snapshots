@@ -82,8 +82,8 @@ const made = await run(async (folder, vault, total) => {
 	const labels = {
 		"Salary Robin": ["Salary", null, "Payslip", "2026-11-25", { label: "Full time", provider: "Northwind", owner: "Robin" }],
 		"Salary Sam": ["Salary", null, "Payslip", "2026-11-25", { label: "Four days", provider: "Bright Labs", owner: "Sam" }],
-		"Child benefit": ["Allowance", null, "Decision letter", "2026-10-02", { every: "quarter", due: "1, 4, 7, 10" }],
-		Mortgage: ["Mortgage", "fixed", "Yearly statement of the bank", "2026-12-01", { provider: "Harbour Bank", account: "Joint account", unit: "Lake street", interest: 72000, repayment: 52000 }],
+		"Child benefit": ["Allowance", null, "Decision letter", "2026-10-02", { every: "quarter", due: "1, 4, 7, 10", covers: "previous quarter" }],
+		Mortgage: ["Mortgage", "fixed", "Yearly statement of the bank", "2026-12-01", { provider: "Harbour Bank", covers: "previous month", account: "Joint account", unit: "Lake street", interest: 72000, repayment: 52000 }],
 		"Home insurance": ["Insurance", "cancellable", "Policy", "2026-09-14", { provider: "Umbra", unit: "Lake street", every: "year", due: "3" }],
 		"Municipal taxes": ["Tax", "fixed", "Assessment 2026", "2026-03-02", { unit: "Lake street" }],
 		"Electricity and gas": ["Energy", "fixed", "Contract until June 2027", "2026-12-01", { provider: "Greenwatt" }],
@@ -312,7 +312,7 @@ await shoot("side-by-side");
 // Taller, so the lines are in the picture too.
 const height = (px) => send("Emulation.setDeviceMetricsOverride", { width: 1180, height: px, deviceScaleFactor: 2, mobile: false });
 await height(1320);
-await show("budget", "snapshots", {}, { month: "2027-02", actual: false });
+await show("budget", "snapshots", {}, { month: "2027-02", actual: false, perspective: "costs" });
 await shoot("budget-snapshot");
 
 // What the amount above the lines is made of, and the history behind a line.
