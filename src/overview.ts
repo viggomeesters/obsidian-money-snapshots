@@ -6,6 +6,7 @@ import { HistoryModal } from "./history-modal.ts";
 import { categoryColour, lineChart, stackedBars, tipRow, type LinePoint } from "./charts.ts";
 import { chip, screenHead, stepper, switcher } from "./head.ts";
 import { coversLabel, rhythm } from "./labels.ts";
+import { homesOf, inOrder } from "./order.ts";
 import { yearBar } from "./year.ts";
 import type MoneySnapshots from "./main.ts";
 
@@ -568,7 +569,7 @@ export class Overview {
 				title.createSpan({ cls: "fm-over-sum", text: this.money(part.lines.reduce((t, l) => t + amount(byLine.get(l) as Effect), 0)) });
 			}
 			const list = el.createDiv({ cls: "fm-rows" });
-			for (const line of [...part.lines].sort((a, b) => b.cents - a.cents)) this.lineRow(list, line, amount(byLine.get(line) as Effect), true);
+			for (const line of inOrder(part.lines, homesOf(this.budgets.flatMap((s) => s.lines)))) this.lineRow(list, line, amount(byLine.get(line) as Effect), true);
 		}
 	}
 

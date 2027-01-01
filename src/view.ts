@@ -52,6 +52,7 @@ import { budgetActual, checksPass, resultFrom, resultOf, type BankMonth, type Bu
 import { effectsOf, flowOf, hasMore, oneOffsOf, type Effect, type Flow } from "./flows.ts";
 import { bankOf, resultIn, yearBar, yearsShown } from "./year.ts";
 import { capital, chip, iconButton, screenHead, stepper, switcher, type Choice } from "./head.ts";
+import { homesOf, inOrder, rowsInOrder } from "./order.ts";
 import { HistoryModal } from "./history-modal.ts";
 import { lineFacts, payment, tag } from "./labels.ts";
 import { isMoved, isSpread, linesBy, paymentFor, sharesBy, type Perspective } from "./covers.ts";
@@ -1005,7 +1006,7 @@ export class Cockpit {
 				cells(line, row.cents, sense);
 			}
 		};
-		const rows = compareRows(snapshots);
+		const rows = kind === "budget" ? rowsInOrder(compareRows(snapshots), snapshots) : compareRows(snapshots);
 		if (kind === "budget") {
 			const totals = snapshots.map((s) => flowOf(effectsOf(averaged(linesIn(s, s.at)), rules)));
 			total("Left after fixed costs", totals.map((t) => t.afterFixed), "up");
@@ -1303,6 +1304,9 @@ export class Cockpit {
 		const sums = new Map(now.map((l) => [l.key, l.cents]));
 		const sumOf = (items: Line[]) => items.reduce((t, l) => t + (sums.get(l.key) ?? 0), 0);
 		const elsewhere = new Map<string, Paid>();
+		const homes = homesOf([...timeline(snapshots).flatMap((s) => s.lines), ...selected.lines]);
+		// Positions keep the order of the note.
+		const ordered = (items: Line[]) => (kind === "budget" ? inOrder(items, homes) : items);
 		const lines = panel.createDiv({ cls: "fm-lines" });
 		const groupEl = (label: string, sub: string, cents: number, preset: { category?: string; type?: PositionType }, items: Line[], sense: Sense, colour?: string) => {
 			const group = lines.createDiv({ cls: "fm-group" });
@@ -1329,7 +1333,7 @@ export class Cockpit {
 					home.createSpan({ text: part.unit || "Other" });
 					sub.createSpan({ cls: "fm-group-sum", text: this.plugin.money(sumOf(part.lines)) });
 				}
-				for (const line of part.lines) this.lineRow(group, selected, line, old.get(line.key) ?? null, !!before, sense, at, sums.get(line.key), elsewhere.get(line.key), shares !== null);
+				for (const line of ordered(part.lines)) this.lineRow(group, selected, line, old.get(line.key) ?? null, !!before, sense, at, sums.get(line.key), elsewhere.get(line.key), shares !== null);
 			}
 			if (ended.length) {
 				const shown = this.showStopped.has(label);
@@ -1340,7 +1344,7 @@ export class Cockpit {
 					if (!this.showStopped.delete(label)) this.showStopped.add(label);
 					this.render();
 				});
-				if (shown) for (const line of ended) this.lineRow(group, selected, line, null, false, sense, at, undefined, undefined, shares !== null);
+				if (shown) for (const line of ordered(ended)) this.lineRow(group, selected, line, null, false, sense, at, undefined, undefined, shares !== null);
 			}
 		};
 		// A line that takes no part in the month stays where it is, so it can be switched on again.
@@ -1388,10 +1392,10 @@ export class Cockpit {
 					setIcon(add, "plus");
 					add.addEventListener("click", () => new LineModal(this.plugin.app, this.plugin, selected, null, { once: true }).open());
 				}
-				const ordered = byCategory(once, categoryOrder(once.map((l) => l.category), rules)).flatMap((g) => g.lines);
+				const sorted = byCategory(once, categoryOrder(once.map((l) => l.category), rules)).flatMap((g) => ordered(g.lines));
 				const sides = [
-					{ label: "Income", cents: income, lines: ordered.filter((l) => stepOf(l, rules) === "income") },
-					{ label: "Costs", cents: spent, lines: ordered.filter((l) => stepOf(l, rules) !== "income") },
+					{ label: "Income", cents: income, lines: sorted.filter((l) => stepOf(l, rules) === "income") },
+					{ label: "Costs", cents: spent, lines: sorted.filter((l) => stepOf(l, rules) !== "income") },
 				].filter((side) => side.lines.length);
 				for (const side of sides) {
 					// The sum of the block is the one of a single side already, but not whether it comes in or goes out.

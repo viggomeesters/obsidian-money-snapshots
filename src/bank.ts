@@ -1,6 +1,7 @@
 // Bank months, free of Obsidian: one note per closed month of bank exports,
 // written by another tool, and the comparison of a month with the budget that
 // counts in it. Read only; amounts are whole cents.
+import { inOrder } from "./order.ts";
 import {
 	budgetFor,
 	categoryOrder,
@@ -213,7 +214,7 @@ export function budgetActual(month: BankMonth, snapshots: Snapshot[], rules: Cat
 	for (const category of names) {
 		const id = category.toLowerCase();
 		const role = roleOf(category, rules);
-		const mine = planned.filter((l) => l.category.toLowerCase() === id);
+		const mine = inOrder(planned.filter((l) => l.category.toLowerCase() === id));
 		const keys = new Map<string, KeyRow>();
 		for (const line of mine) keys.set(line.key, { key: line.key, label: lineTitle(line), budget: line.cents, actual: 0, delta: 0, lines: [] });
 		const loose: KeyRow = { key: "", label: "Without a budget key", budget: 0, actual: 0, delta: 0, lines: [] };

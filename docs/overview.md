@@ -55,6 +55,8 @@ Click **Left after fixed costs**, **Income** or **Fixed costs** for the calculat
 
 A line is short: who it is with, its type as the only label, and in quiet words the product and whose it is; under *Liquidity* also when a quarterly or yearly payment falls. Everything else, such as the leeway, the account and the note, is one click away. Lines that stopped are folded away at the end of their category.
 
+What belongs together stands together, whatever the order in the note. Within a category, or a home, the mortgage or rent comes first, then energy, water, internet and phone, then taxes, insurance and upkeep. Other types follow by name, so all domain names stand next to each other. Lines of one type are sorted by person, provider and name.
+
 **One-offs**, such as a bonus, a refund or a single bill, stand together in a block above the categories: income first, then costs, with their category next to them. The sum of the block is what they do to the month. The first amount and *Free after everything* say what is left without them, and a mark in the year shows in which months they change that first amount. In the calculation they are a line of their own. Turn on *One-off* under *Edit* to put a line there.
 
 The **check box** in front of a line says whether it takes part in this month. Switched off, it stays in sight and counts again the month after.
