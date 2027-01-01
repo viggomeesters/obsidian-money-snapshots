@@ -6,7 +6,7 @@
 
 ## See it
 
-![The year on the overview: the sum above, and the months in rows of three with what is left after living; one month is short](docs/images/overview-year.png)
+![The year on the overview: the sum above, and the months in rows of three with what is left after fixed costs; one month ends below zero](docs/images/overview-year.png)
 
 *See the year in rows of three months, and which month falls short.*
 

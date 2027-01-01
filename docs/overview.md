@@ -14,7 +14,7 @@ Click a block to go down: the year, a month, a category, one line. The path at t
 
 ![The year 2027: the sum above, and the twelve months in rows of three with one month short](images/overview-year.png)
 
-The months stand in rows of three, with the sum of the year above them. Each shows what is left after living and after fixed costs; a month that is short is red and named, and so is one where *Free* drops below zero. A dashed block is a forecast. A month in which no snapshot counts is empty and stays out of the sum. A budget snapshot counts until the next one starts, as on the *Months* tab. *Costs* shows the same year by what each month costs.
+The months stand in rows of three, with the sum of the year above them. Each shows what is left after fixed costs, and after everything when there is a living budget or savings; a month that is short is red and named, and so is one where *Free* drops below zero. A dashed block is a forecast. A month in which no snapshot counts is empty and stays out of the sum. A budget snapshot counts until the next one starts, as on the *Months* tab. *Costs* shows the same year by what each month costs.
 
 ## The month
 
@@ -34,7 +34,7 @@ What is left at the end is **Free**: the change of your bank balance. Below it s
 
 ![February 2027 on the Months tab: the year as twelve blocks, the forecast with a scenario and the actual next to it, and the lines with a check box each](images/budget-snapshot.png)
 
-Everything lands on a month. The *Months* tab shows the year as twelve blocks, January to December, each with what the forecast leaves free after everything: fixed costs, living and savings. A check mark gives what was really left; `+1` says there is one more forecast. Below it is the open month, with:
+Everything lands on a month. The *Months* tab shows the year as twelve blocks, January to December, each with what the forecast leaves after fixed costs. A check mark gives what it really was; `+1` says there is one more forecast. Below it is the open month, with:
 
 - **Forecast**: what you expect. One forecast counts per month. A month without its own carries on from the one before; *Forecast for this month only* makes it one, and the months after then follow that new one.
 - **Scenarios**: as many as you like, each a copy you can change freely. They count nowhere and show the difference with the forecast. *Make this the forecast* swaps the two.

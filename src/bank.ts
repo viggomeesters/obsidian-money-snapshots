@@ -238,13 +238,30 @@ export function budgetActual(month: BankMonth, snapshots: Snapshot[], rules: Cat
 export interface MonthResult {
 	income: number;
 	out: number;
+	/** The fixed costs, and what is left after them; null when only the totals of the month are known. */
+	fixed: number | null;
+	afterFixed: number | null;
 	/** What is left after everything that was paid. */
 	left: number;
 }
 
+/** The sums of one side of the comparison. A line counts where its forecast puts it, such as a target with living; any other goes by its category. */
+export function resultFrom(compared: BudgetActual, side: "budget" | "actual", rules: CategoryRule[]): MonthResult {
+	const planned = compared.budget ? linesIn(compared.budget, compared.month) : [];
+	const steps = new Map(planned.map((l) => [l.key, stepOf(l, rules)]));
+	let [income, out, fixed] = [0, 0, 0];
+	for (const row of compared.rows)
+		for (const key of row.keys) {
+			if (row.role === "income") income += key[side];
+			else out += key[side];
+			const step = steps.get(key.key) ?? "reserve";
+			if (step === "fixed" || (step === "reserve" && row.role === "expense")) fixed += key[side];
+		}
+	return { income, out, fixed, afterFixed: income - fixed, left: income - out };
+}
+
 /** What really came in and went out, from the lines, or from the totals in the properties when the note has no lines; null when it has neither. */
-export function resultOf(month: BankMonth, compared: BudgetActual): MonthResult | null {
-	if (!month.lines.length) return month.inflow === null || month.spent === null ? null : { income: month.inflow, out: month.spent, left: month.inflow - month.spent };
-	const sum = (income: boolean) => compared.rows.filter((r) => (r.role === "income") === income).reduce((t, r) => t + r.actual, 0);
-	return { income: sum(true), out: sum(false), left: sum(true) - sum(false) };
+export function resultOf(month: BankMonth, compared: BudgetActual, rules: CategoryRule[]): MonthResult | null {
+	if (month.lines.length) return resultFrom(compared, "actual", rules);
+	return month.inflow === null || month.spent === null ? null : { income: month.inflow, out: month.spent, fixed: null, afterFixed: null, left: month.inflow - month.spent };
 }

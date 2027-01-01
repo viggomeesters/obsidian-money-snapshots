@@ -19,6 +19,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- What is left after fixed costs is the main amount of a month, for the forecast and the actuals; living and savings come after it (#37).
 - The cockpit opens on the overview. In a narrow pane only the open tab shows its name (#33).
 - Budget totals follow a line's labels where it has them; notes without labels keep their totals (#33).
 - *Monthly budget* is now *Months*, with the screens *Month* and *Trends*; a budget projection is called a forecast. *Budget and actual* moved from the dashboard to the month itself (#35).

@@ -47,7 +47,8 @@ import {
 	type Role,
 	type Snapshot,
 } from "./model.ts";
-import { budgetActual, checksPass, resultOf, type BankMonth, type BudgetActual, type CategoryRow } from "./bank.ts";
+import { budgetActual, checksPass, resultFrom, resultOf, type BankMonth, type BudgetActual, type CategoryRow } from "./bank.ts";
+import { effectsOf, flowOf, type Flow } from "./flows.ts";
 import { bankOf, resultIn, yearBar } from "./year.ts";
 import { HOME, Overview, parseNav, type Nav } from "./overview.ts";
 import { bankFolder } from "./config.ts";
@@ -1020,7 +1021,7 @@ export class Cockpit {
 		const loose = chosen && !chosen.at ? chosen : null;
 		const shown = loose ?? (chosen && (chosen.path === counts?.path || others.includes(chosen)) ? chosen : (counts ?? others[0] ?? null));
 		const onActual = this.state.actual && !loose;
-		const left = (s: Snapshot) => budgetTotals(linesIn(s, month), rules).left;
+		const left = (s: Snapshot) => flowOf(effectsOf(linesIn(s, month), rules)).afterFixed;
 		const base = counts ? left(counts) : null;
 
 		const row = top.createDiv({ cls: "fm-variants", attr: { role: "group" } });
@@ -1034,9 +1035,9 @@ export class Cockpit {
 			el.addEventListener("click", run);
 		};
 		const show = (s: Snapshot) => this.set({ month, actual: false, selected: { ...this.state.selected, budget: s.path } });
-		if (counts) tile(this.kindOf(counts, month), counts.at === month ? counts.name : `Carried on from ${counts.name}`, left(counts), null, "free after everything", !onActual && shown?.path === counts.path, "", () => show(counts));
+		if (counts) tile(this.kindOf(counts, month), counts.at === month ? counts.name : `Carried on from ${counts.name}`, left(counts), null, "after fixed costs", !onActual && shown?.path === counts.path, "", () => show(counts));
 		const passed = month < dateKey(new Date()).slice(0, 7);
-		tile("Actual", bank ? "From the bank" : "", result?.left ?? null, result && base !== null && bank?.complete ? result.left - base : null, bank ? (bank.complete ? "" : "not the whole month yet") : passed ? "no bank export loaded yet" : "after the month is closed", onActual, bank ? "is-actual" : "is-actual is-none", () => this.openMonth(month, true));
+		tile("Actual", bank ? "From the bank" : "", result?.afterFixed ?? null, result && result.afterFixed !== null && base !== null && bank?.complete ? result.afterFixed - base : null, bank ? (bank.complete ? "" : "not the whole month yet") : passed ? "no bank export loaded yet" : "after the month is closed", onActual, bank ? "is-actual" : "is-actual is-none", () => this.openMonth(month, true));
 		for (const other of others) tile(this.kindOf(other), other.name, left(other), base === null || other.partial ? null : left(other) - base, other.partial ? "misses lines" : "", !onActual && shown?.path === other.path, "is-other", () => show(other));
 		const add = row.createEl("button", { cls: "fm-variant is-new", attr: { type: "button" } });
 		setIcon(add.createSpan(), "plus");
@@ -1098,15 +1099,19 @@ export class Cockpit {
 		const failed = CHECKS.filter((c) => bank.checks[c.field] === false).map((c) => c.label.toLowerCase());
 		if (failed.length) this.problems(panel, [`Failed checks: ${failed.join(", ")}.`]);
 		const compared = budgetActual(bank, snapshots, this.plugin.settings.categories);
-		const result = resultOf(bank, compared);
+		const result = resultOf(bank, compared, this.plugin.settings.categories);
 		if (result) {
-			const planned = (income: boolean) => compared.rows.filter((r) => (r.role === "income") === income).reduce((t, r) => t + r.budget, 0);
-			const [income, out] = [planned(true), planned(false)];
+			const planned = resultFrom(compared, "budget", this.plugin.settings.categories);
 			const cards = panel.createDiv({ cls: "fm-cards is-compact" });
-			const card = (label: string, cents: number, forecast: number, sense: Sense) => this.card(cards, label, cents, compared.budget ? cents - forecast : null, sense, compared.budget ? `Forecast ${this.plugin.money(forecast)}` : undefined);
-			card("Income", result.income, income, "up");
-			card("Money out", result.out, out, "down");
-			card("Free after everything", result.left, income - out, "up");
+			const card = (label: string, cents: number | null, forecast: number | null, sense: Sense) => {
+				if (cents === null || forecast === null) return;
+				this.card(cards, label, cents, compared.budget ? cents - forecast : null, sense, compared.budget ? `Forecast ${this.plugin.money(forecast)}` : undefined);
+			};
+			card("Left after fixed costs", result.afterFixed, planned.afterFixed, "up");
+			card("Income", result.income, planned.income, "up");
+			card("Fixed costs", result.fixed, planned.fixed, "down");
+			card("Money out", result.out, planned.out, "down");
+			card("Free after everything", result.left, planned.left, "up");
 		}
 		this.budgetActual(panel, compared);
 	}
@@ -1157,13 +1162,17 @@ export class Cockpit {
 		const whole = !selected.partial;
 		const cards = panel.createDiv({ cls: "fm-cards is-compact" });
 		if (kind === "budget") {
-			const t = budgetTotals(now, rules);
-			const o = before && whole ? budgetTotals(earlier, rules) : null;
+			const t = flowOf(effectsOf(now, rules));
+			const o = before && whole ? flowOf(effectsOf(earlier, rules)) : null;
+			const after = (f: Flow) => f.living + f.later + f.saving;
+			this.card(cards, "Left after fixed costs", t.afterFixed, o ? t.afterFixed - o.afterFixed : null, "up");
 			this.card(cards, "Income", t.income, o ? t.income - o.income : null, "up");
-			this.card(cards, "Fixed costs", t.expenses, o ? t.expenses - o.expenses : null, "down");
-			this.card(cards, "Savings", t.savings, o ? t.savings - o.savings : null, "up");
-			this.card(cards, "Free for living", t.free, o ? t.free - o.free : null, "up");
-			this.card(cards, "Free after everything", t.left, o ? t.left - o.left : null, "up");
+			this.card(cards, "Fixed costs", t.fixed, o ? t.fixed - o.fixed : null, "down");
+			// Without living and savings there is nothing between fixed costs and the end.
+			if (t.living || t.later || t.saving) {
+				this.card(cards, "Living and savings", after(t), o ? after(t) - after(o) : null, null);
+				this.card(cards, "Free after everything", t.free, o ? t.free - o.free : null, "up");
+			}
 		} else {
 			const t = balanceTotals(selected.lines);
 			const o = before && whole ? balanceTotals(before.lines) : null;
