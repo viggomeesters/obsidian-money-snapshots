@@ -1,6 +1,6 @@
 import { setIcon } from "obsidian";
 import { budgetActual, resultOf, type BankMonth, type MonthResult } from "./bank.ts";
-import { sharesIn, type Perspective } from "./covers.ts";
+import { sharesBy, type Perspective } from "./covers.ts";
 import { effectsOf, flowOf, oneOffsOf, yearFlow, yearSpan } from "./flows.ts";
 import { atLabel, dateKey, shortMonth, type Snapshot } from "./model.ts";
 import type MoneySnapshots from "./main.ts";
@@ -18,7 +18,7 @@ export function resultIn(plugin: MoneySnapshots, bank: BankMonth, snapshots: Sna
 /**
  * A year as twelve blocks that stay in place, January to December. Each shows
  * what the forecast leaves after fixed costs, and what was really left then
- * once the bank month is there. By costs every amount stands in the month it is
+ * once the bank month is there. By costs or basic every amount stands in the month it is
  * for, which no bank month can confirm. A mark says that one-offs make the difference. Every month can be opened, also an empty one.
  */
 export function yearBar(parent: HTMLElement, plugin: MoneySnapshots, year: string, month: string | null, open: (month: string) => void, turn: (year: string) => void, perspective: Perspective = "liquidity"): void {
@@ -43,7 +43,7 @@ export function yearBar(parent: HTMLElement, plugin: MoneySnapshots, year: strin
 	const grid = box.createDiv({ cls: "fm-months" });
 	for (const { month: one, flow } of yearFlow(snapshots, year, plugin.settings.categories).months) {
 		const bank = perspective === "liquidity" ? bankOf(plugin, one) : null;
-		const effects = !flow ? [] : perspective === "liquidity" ? flow.effects : effectsOf(sharesIn(snapshots, one).map((s) => s.line), plugin.settings.categories);
+		const effects = !flow ? [] : perspective === "liquidity" ? flow.effects : effectsOf(sharesBy(perspective, snapshots, one).map((s) => s.line), plugin.settings.categories);
 		const left = flow ? flowOf(effects).afterFixed : null;
 		const usual = oneOffsOf(effects).without.afterFixed;
 		const result = bank ? resultIn(plugin, bank, snapshots) : null;

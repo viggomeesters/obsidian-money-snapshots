@@ -184,3 +184,13 @@ test("switching one month leaves the months next to it alone", () => {
 	assert.deepEqual(at([snap("2027-01", [withMonth(plain, "2027-02", false)]), snap("2027-03", [moved])]), [90000, 0, 90000, 90000, 90000]);
 	assert.deepEqual(at([snap("2027-01", [withMonth(moved, "2027-02", false)]), snap("2027-03", [plain])]), [0, 90000, 90000, 90000, 90000]);
 });
+
+test("a yearly bonus is a share of every month by costs, and basic has no one-offs at all", () => {
+	const all = [snap("2027-01", [line("salary", "Income", 300000)]), snap("2027-02", [line("salary", "Income", 300000), line("bonus", "Income", 120000, { once: true, covers: "year" }), line("lawyer", "Housing", 45000, { once: true }), line("first", "Housing", 20000, { once: true, covers: "2027-01" })])];
+	const seen = (perspective: "liquidity" | "costs" | "basic", month: string) => linesBy(perspective, all, month, month < "2027-02" ? all[0] : all[1]).filter((l) => l.cents).map((l) => [l.key, l.cents, l.once === true]);
+	assert.deepEqual(seen("liquidity", "2027-02"), [["salary", 300000, false], ["bonus", 120000, true], ["lawyer", 45000, true], ["first", 20000, true]]);
+	assert.deepEqual(seen("costs", "2027-02"), [["salary", 300000, false], ["bonus", 10000, false], ["lawyer", 45000, true]]);
+	assert.deepEqual(seen("costs", "2027-01"), [["salary", 300000, false], ["bonus", 10000, false], ["first", 20000, true]]);
+	assert.deepEqual(seen("costs", "2027-12"), [["salary", 300000, false], ["bonus", 10000, false]]);
+	for (const month of ["2027-01", "2027-02", "2027-12"]) assert.deepEqual(seen("basic", month), [["salary", 300000, false]]);
+});

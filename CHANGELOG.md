@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.10.0] - 2027-01-01
+
+### Added
+
+- *Basic*, a third way to look at the *Months* tab: the usual month, every amount per month and without one-offs (#59).
+
+### Changed
+
+- Under *Costs* a one-off for several months, such as a yearly bonus, stands in its category with its share per month instead of in the block with one-offs (#59).
+- Income is one list, without a heading per home (#59).
+
 ## [0.9.0] - 2027-01-01
 
 ### Added

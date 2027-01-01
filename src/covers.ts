@@ -2,8 +2,8 @@
 // month (`linesIn`); what it is for may be the month before, a quarter, a year.
 import { budgetFor, dueMonths, hasStopped, isDate, isMonth, linesFor, linesIn, linesOf, nextMonth, overMonths, paidIn, paymentOf, repaymentOf, shiftMonth, type Line, type Snapshot } from "./model.ts";
 
-/** How the month screen looks at the same lines: when the bank pays them, or the month they are for. */
-export type Perspective = "liquidity" | "costs";
+/** How the month screen looks at the same lines: when the bank pays them, the month they are for, or that without one-offs. */
+export type Perspective = "liquidity" | "costs" | "basic";
 
 /** Rhythms that go along with the month of payment, as months before or after it. */
 const MOVES: Record<string, [number, number]> = { "previous month": [-1, -1], "next month": [1, 1], "previous quarter": [-3, -1] };
@@ -49,6 +49,8 @@ export interface Share {
 	paidIn: string | null;
 	/** True when the line names other months. */
 	moved: boolean;
+	/** True for a one-off, also when `line` reads as an ordinary one because it is spread over months. */
+	once: boolean;
 }
 
 /** The notes that count, per month; asking again for the same list is free. */
@@ -106,7 +108,7 @@ export function sharesIn(snapshots: Snapshot[], month: string, shown: Snapshot |
 	for (const line of lines) {
 		const moved = month !== "" && isMoved(line);
 		const one = moved ? { ...line, cents: 0, payment: paymentOf(line) } : overMonths([line], 1)[0];
-		shares.set(line.key, { line: one, cost: costIn(one.cents, one), snapshot: own, paidIn: null, moved });
+		shares.set(line.key, { line: one, cost: costIn(one.cents, one), snapshot: own, paidIn: null, moved, once: line.once === true });
 	}
 	if (!month) return [...shares.values()];
 
@@ -143,7 +145,7 @@ export function sharesIn(snapshots: Snapshot[], month: string, shown: Snapshot |
 				const here = mine.get(line.key);
 				// Where a note starts to say so, the month before it already has its own payment.
 				if (here && !isMoved(here) && relative(line)) continue;
-				const share = shares.get(line.key) ?? { line: { ...line, cents: 0 }, cost: 0, snapshot: note, paidIn: null, moved: true };
+				const share = shares.get(line.key) ?? { line: { ...line, cents: 0 }, cost: 0, snapshot: note, paidIn: null, moved: true, once: line.once === true };
 				shares.set(line.key, share);
 				// The line as it is paid, and that of the month itself when it is paid there too.
 				if (share.paidIn === null || paid === month) Object.assign(share, { line: { ...line, cents: share.line.cents, payment: paymentOf(line) }, snapshot: note, paidIn: paid });
@@ -162,7 +164,7 @@ export function sharesIn(snapshots: Snapshot[], month: string, shown: Snapshot |
 			const payment = { ...line, cents: paymentOf(line) };
 			const cents = partsOf(line.covers ?? "", paid, paidIn(payment, paid)).get(month);
 			if (!cents) continue;
-			const share = shares.get(line.key) ?? { line: { ...payment, cents: 0, payment: payment.cents }, cost: 0, snapshot: own, paidIn: null, moved: true };
+			const share = shares.get(line.key) ?? { line: { ...payment, cents: 0, payment: payment.cents }, cost: 0, snapshot: own, paidIn: null, moved: true, once: false };
 			shares.set(line.key, share);
 			share.paidIn ??= month;
 			add(share, cents, payment);
@@ -171,6 +173,8 @@ export function sharesIn(snapshots: Snapshot[], month: string, shown: Snapshot |
 	for (const share of shares.values()) {
 		// A scenario is changed in the scenario, never in the forecast it was copied from.
 		if (own.path !== base?.path && share.paidIn && own.lines.some((l) => l.key === share.line.key)) Object.assign(share, { snapshot: own, paidIn: month });
+		// A yearly bonus is a share of every month then, no longer something of one.
+		if (share.once && share.moved && partsOf(share.line.covers ?? "", month, 1).size > 1) share.line = { ...share.line, once: false };
 		share.line.cents = Math.round(share.line.cents);
 		share.cost = Math.round(share.cost);
 	}
@@ -192,7 +196,13 @@ export function paymentFor(snapshots: Snapshot[], month: string, line: Line, sho
 	return snapshot && found && found.covers === line.covers && !found.every && !found.once && !hasStopped(found, paid) ? { snapshot, line: found, month: paid } : null;
 }
 
+/** `sharesIn` for costs or basic; basic is the usual month, without one-offs. */
+export function sharesBy(perspective: Perspective, snapshots: Snapshot[], month: string, shown: Snapshot | null = null): Share[] {
+	const shares = sharesIn(snapshots, month, shown);
+	return perspective === "basic" ? shares.filter((s) => !s.once) : shares;
+}
+
 /** The lines of `shown` in `month` in one perspective, each with its amount there. */
 export function linesBy(perspective: Perspective, snapshots: Snapshot[], month: string, shown: Snapshot): Line[] {
-	return perspective === "liquidity" && month ? linesIn(shown, month) : sharesIn(snapshots, month, shown).map((s) => s.line);
+	return perspective === "liquidity" && month ? linesIn(shown, month) : sharesBy(perspective, snapshots, month, shown).map((s) => s.line);
 }
