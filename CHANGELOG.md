@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- The history of a line: click its name, or the label of its type such as *Internet*, for a row per month with who it was with and the amount, one provider after the other (#41).
+- Click what is left, the income or the fixed costs of a month for the calculation behind it (#41).
+- Lines that are paid per quarter, half-year or year (columns `Every` and `Due`): the bank pays the whole amount in its month, the costs carry an even share every month (#41).
+- Optional columns `Provider`, `Owner` and `Account` for a budget line (#41).
+
+### Changed
+
+- The month screen is calmer: one tile to pick a scenario, short lines with coloured labels, and no explanatory sentences. Lines that stopped are folded away per category (#41).
+- If you added columns of your own named *Provider*, *Owner*, *Account*, *Every* or *Due* to a budget, or a Dutch name for them such as *Rekening* or *Ritme*, they are now read as labels. *Every* and *Due* can change the totals; rename them to keep them out (#41).
+
+### Fixed
+
+- A note that only has the category `finance-budget` or `finance-balance`, without a period or a table, is no longer listed as an incomplete snapshot (#41).
+
 ## [0.5.0] - 2027-01-01
 
 ### Added

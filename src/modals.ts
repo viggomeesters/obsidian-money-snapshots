@@ -1,5 +1,5 @@
 import { Modal, Notice, Setting, type App } from "obsidian";
-import { atLabel, cleanCell, dateKey, isDate, isMonth, KIND_INFO, LEEWAY_LABEL, LEEWAYS, linesFor, newKey, nextMonth, parseAmount, parseLeeway, parseMonth, parseStatus, storeAmount, type Kind, type Leeway, type Line, type PositionType, type Snapshot, type Status } from "./model.ts";
+import { atLabel, cleanCell, dateKey, isDate, isMonth, KIND_INFO, EVERIES, EVERY_LABEL, parseDue, parseEvery, type Every, LEEWAY_LABEL, LEEWAYS, linesFor, newKey, nextMonth, parseAmount, parseLeeway, parseMonth, parseStatus, storeAmount, type Kind, type Leeway, type Line, type PositionType, type Snapshot, type Status } from "./model.ts";
 import type MoneySnapshots from "./main.ts";
 
 function onEnter(input: HTMLInputElement, run: () => void): void {
@@ -160,7 +160,7 @@ export class NewSnapshotModal extends Modal {
 }
 
 /** Types to pick from, next to the ones in use. */
-const TYPES = ["Salary", "Allowance", "Tax refund", "Bonus", "Sale", "Mortgage", "Loan", "Upkeep", "Depreciation"];
+const TYPES = ["Salary", "Internet", "Energy", "Health insurance", "Allowance", "Tax refund", "Bonus", "Sale", "Mortgage", "Loan", "Upkeep", "Depreciation"];
 
 /** Add a line to a snapshot, or change one. */
 export class LineModal extends Modal {
@@ -175,6 +175,10 @@ export class LineModal extends Modal {
 	private origin: string;
 	private checked: string;
 	private unit: string;
+	private provider: string;
+	private account: string;
+	private every: Every | null;
+	private due: string;
 	private stopped: string;
 	private once: boolean;
 	private paid: boolean;
@@ -200,6 +204,10 @@ export class LineModal extends Modal {
 		this.origin = line?.origin ?? "";
 		this.checked = line?.checked ?? "";
 		this.unit = line?.unit ?? "";
+		this.provider = line?.provider ?? "";
+		this.account = line?.account ?? "";
+		this.every = line?.every ?? null;
+		this.due = line?.due ?? "";
 		this.stopped = line?.stopped ?? "";
 		this.once = line?.once ?? false;
 		this.paid = line?.paid ?? false;
@@ -244,6 +252,28 @@ export class LineModal extends Modal {
 				text.setValue(this.category).onChange((value) => (this.category = cleanCell(value)));
 				onEnter(text.inputEl, submit);
 			});
+		if (kind === "budget") {
+			new Setting(contentEl).setName("Paid").addDropdown((dropdown) => {
+				dropdown.addOption("", "Every month");
+				for (const every of EVERIES) dropdown.addOption(every, EVERY_LABEL[every]);
+				dropdown.setValue(this.every ?? "").onChange((value) => {
+					this.every = parseEvery(value);
+					months.settingEl.toggle(this.every !== null);
+				});
+			});
+			const months = new Setting(contentEl)
+				.setName("In month")
+				.setDesc("The first one is enough, such as 3 for March. Empty spreads it over the year.")
+				.addText((text) => {
+					text.setPlaceholder("3").setValue(this.due).onChange((value) => (this.due = value));
+					onEnter(text.inputEl, submit);
+				});
+			months.settingEl.toggle(this.every !== null);
+			this.choice(contentEl, "Provider", "provider", "Who you pay, or who pays you.", submit);
+			this.choice(contentEl, "Type", "sort", "What it is, such as Internet or Salary. Lines of one type share their history.", submit);
+			this.choice(contentEl, "Person", "owner", "", submit);
+			this.choice(contentEl, "Account", "account", "", submit);
+		}
 		if (kind === "balance")
 			new Setting(contentEl)
 				.setName("Owner")
@@ -253,8 +283,8 @@ export class LineModal extends Modal {
 					onEnter(text.inputEl, submit);
 				});
 		new Setting(contentEl)
-			.setName(kind === "budget" ? "Amount per month" : "Balance")
-			.setDesc(kind === "balance" ? "A debt as a positive amount." : "")
+			.setName(kind === "budget" ? "Amount" : "Balance")
+			.setDesc(kind === "balance" ? "A debt as a positive amount." : "Of one payment.")
 			.addText((text) => {
 				text.inputEl.inputMode = "decimal";
 				text
@@ -275,6 +305,19 @@ export class LineModal extends Modal {
 				.setCta()
 				.onClick(submit),
 		);
+	}
+
+	/** A text field that offers what other lines have there. */
+	private choice(el: HTMLElement, name: string, field: "provider" | "sort" | "owner" | "account", desc: string, submit: () => void): void {
+		new Setting(el).setName(name).setDesc(desc).addText((text) => {
+			const id = `fm-${field}-options`;
+			const list = el.createEl("datalist", { attr: { id } });
+			const used = this.plugin.snapshots("budget").flatMap((s) => s.lines.map((l) => l[field] ?? ""));
+			for (const option of new Set([...used, ...(field === "sort" ? TYPES : [])].filter(Boolean))) list.createEl("option", { attr: { value: option } });
+			text.inputEl.setAttribute("list", id);
+			text.setValue(this[field]).onChange((value) => (this[field] = cleanCell(value)));
+			onEnter(text.inputEl, submit);
+		});
 	}
 
 	/** Everything that says what kind of amount it is and whether it is still right; all of it may stay empty. */
@@ -298,7 +341,7 @@ export class LineModal extends Modal {
 		if (kind !== "budget") return;
 		new Setting(el)
 			.setName("Belongs to")
-			.setDesc("A home, a car or a person. The lines of a category are then summed per one.")
+			.setDesc("A home or a car. The lines of a category are then summed per one.")
 			.addText((text) => {
 				const list = el.createEl("datalist", { attr: { id: "fm-unit-options" } });
 				const used = this.plugin.snapshots("budget").flatMap((s) => s.lines.map((l) => l.unit ?? ""));
@@ -322,17 +365,6 @@ export class LineModal extends Modal {
 				dropdown.addOption("", "No label");
 				for (const leeway of LEEWAYS) dropdown.addOption(leeway, LEEWAY_LABEL[leeway]);
 				dropdown.setValue(this.leeway ?? "").onChange((value) => (this.leeway = parseLeeway(value)));
-			});
-		new Setting(el)
-			.setName("Type")
-			.setDesc("What sort of line it is within its category. Upkeep and depreciation count as a cost, and leave the bank only once paid.")
-			.addText((text) => {
-				const list = el.createEl("datalist", { attr: { id: "fm-type-options" } });
-				const used = this.plugin.snapshots("budget").flatMap((s) => s.lines.map((l) => l.sort ?? ""));
-				for (const option of new Set([...used, ...TYPES].filter(Boolean))) list.createEl("option", { attr: { value: option } });
-				text.inputEl.setAttribute("list", "fm-type-options");
-				text.setValue(this.sort).onChange((value) => (this.sort = cleanCell(value)));
-				onEnter(text.inputEl, submit);
 			});
 		new Setting(el)
 			.setName("One-off")
@@ -375,8 +407,14 @@ export class LineModal extends Modal {
 			new Notice("The interest or repayment is not a number.");
 			return;
 		}
+		// Without a rhythm the cell may hold something of the user's own, such as an end date; that stays.
+		const due = this.every ? parseDue(this.due) : this.line?.every ? "" : (this.line?.due ?? "");
+		if (this.every && this.due.trim() && !due) {
+			new Notice("The month is a number from 1 to 12.");
+			return;
+		}
 		const key = this.line?.key ?? null;
-		const values = { label: this.label, category: this.category, type: this.type, owner: this.owner, cents, note: this.note, sort: this.sort, leeway: this.leeway, origin: this.origin, checked: this.checked, unit: this.unit, stopped: this.stopped, once: this.once, paid: this.paid, interest, repayment };
+		const values = { provider: this.provider, account: this.account, every: this.every, due, label: this.label, category: this.category, type: this.type, owner: this.owner, cents, note: this.note, sort: this.sort, leeway: this.leeway, origin: this.origin, checked: this.checked, unit: this.unit, stopped: this.stopped, once: this.once, paid: this.paid, interest, repayment };
 		this.saving = true;
 		const saved = await this.plugin.editLines(this.snapshot.path, (lines) => {
 			if (key === null) return [...lines, { ...values, key: newKey(this.label, lines), cells: [] }];

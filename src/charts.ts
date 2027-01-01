@@ -190,3 +190,46 @@ export function legend(parent: HTMLElement, entries: { label: string; colour: st
 		item.createSpan({ text: entry.label });
 	}
 }
+
+export interface StepLine {
+	colour: string;
+	/** From one month to the next change, as places on the axis; the last one runs to its `end`. */
+	steps: { start: number; end: number; cents: number; light: boolean; tip: (el: HTMLElement) => void }[];
+}
+
+/** Amounts that hold until they change, as horizontal stretches; `ticks` are places on the axis with their text. */
+export function stepChart(parent: HTMLElement, lines: StepLine[], length: number, ticks: { at: number; text: string }[], money: (cents: number) => string, label: string): void {
+	const wrap = parent.createDiv({ cls: "fm-chart" });
+	const tip = tooltip(wrap);
+	const [left, right, top, bottom, height] = [64, 12, 12, 26, 200];
+	// As wide as there is room, so the words keep their size on a phone.
+	const width = Math.min(640, Math.max(280, (wrap.clientWidth || 672) - 32));
+	const svg = wrap.createSvg("svg", { attr: { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": label, preserveAspectRatio: "xMinYMid meet" } });
+	svg.setCssProps({ "--fm-chart-width": `${width}px` });
+	const all = lines.flatMap((l) => l.steps.map((s) => s.cents));
+	const max = Math.max(1, ...all);
+	const min = Math.min(0, ...all);
+	const step = niceStep(max - min);
+	const topValue = Math.ceil(max / step) * step;
+	const bottomValue = Math.floor(min / step) * step;
+	const y = (v: number) => top + (height - top - bottom) * (1 - (v - bottomValue) / (topValue - bottomValue || 1));
+	const x = (v: number) => left + ((width - left - right) * v) / Math.max(1, length);
+	grid(svg, bottomValue, topValue, y, left, width - right, money);
+	let lastTick = -Infinity;
+	for (const tick of ticks) {
+		if (x(tick.at) - lastTick < 44) continue;
+		lastTick = x(tick.at);
+		svg.createSvg("text", { attr: { x: lastTick, y: height - 8, "text-anchor": "middle" }, cls: "fm-tick" }).textContent = tick.text;
+	}
+	for (const line of lines) {
+		const g = svg.createSvg("g", { cls: ["fm-steps-line", line.colour] });
+		for (const [i, s] of line.steps.entries()) {
+			const before = line.steps[i - 1];
+			if (before) g.createSvg("line", { attr: { x1: x(s.start), x2: x(s.start), y1: y(before.cents), y2: y(s.cents) } });
+			g.createSvg("line", { attr: { x1: x(s.start), x2: x(s.end), y1: y(s.cents), y2: y(s.cents) }, cls: s.light ? "is-light" : [] });
+			const hit = svg.createSvg("rect", { attr: { x: x(s.start), y: y(s.cents) - 10, width: Math.max(4, x(s.end) - x(s.start)), height: 20 }, cls: "fm-hit" });
+			hit.addEventListener("mousemove", (event) => tip.show(event, s.tip));
+			hit.addEventListener("mouseleave", () => tip.hide());
+		}
+	}
+}

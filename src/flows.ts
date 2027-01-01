@@ -1,7 +1,7 @@
 // Three ways to look at the same budget lines, free of Obsidian: liquidity
 // (what leaves the bank), costs (what the month really costs) and wealth (what
 // repayment and deposits add to it), per month and per year. Whole cents.
-import { budgetFor, linesIn, isLoan, isSplit, repaymentOf, roleOf, stepOf, timeline, wearOf, type CategoryRule, type Line, type Snapshot, type Step } from "./model.ts";
+import { budgetFor, linesIn, isLoan, isSplit, paymentOf, perMonth, repaymentOf, roleOf, stepOf, timeline, wearOf, type CategoryRule, type Line, type Snapshot, type Step } from "./model.ts";
 
 /** What one line does in a month. For anything but income: `cash = cost + wealth - reserve`. */
 export interface Effect {
@@ -14,6 +14,8 @@ export interface Effect {
 	wealth: number;
 	/** Cost without money leaving the bank yet; negative when a payment uses what was set aside before. */
 	reserve: number;
+	/** Part of `reserve`: a payment per quarter or year, whose cost is spread over its months. */
+	spread: number;
 }
 
 /**
@@ -22,17 +24,23 @@ export interface Effect {
  * reserve is the cost and the payment only moves money, so nothing counts twice.
  */
 export function effectsOf(lines: Line[], rules: CategoryRule[]): Effect[] {
-	const reserved = new Set(lines.filter((l) => l.cents > 0 && stepOf(l, rules) === "reserve").map((l) => wearOf(l)));
+	const reserved = new Set(lines.filter((l) => paymentOf(l) > 0 && stepOf(l, rules) === "reserve").map((l) => wearOf(l)));
 	return lines.map((line) => {
 		const step = stepOf(line, rules);
 		const cents = line.cents;
-		if (step === "income") return { line, step, cash: cents, cost: 0, wealth: 0, reserve: 0 };
-		if (step === "saving") return { line, step, cash: cents, cost: 0, wealth: cents, reserve: 0 };
-		if (step === "reserve") return { line, step, cash: 0, cost: cents, wealth: 0, reserve: cents };
+		if (step === "income") return { line, step, cash: cents, cost: 0, wealth: 0, reserve: 0, spread: 0 };
+		if (step === "saving") return { line, step, cash: cents, cost: 0, wealth: cents, reserve: 0, spread: 0 };
+		if (step === "reserve") return { line, step, cash: 0, cost: perMonth(line), wealth: 0, reserve: perMonth(line), spread: 0 };
 		const wear = wearOf(line);
-		if (wear && reserved.has(wear)) return { line, step, cash: cents, cost: 0, wealth: 0, reserve: -cents };
-		const wealth = repaymentOf(line);
-		return { line, step, cash: cents, cost: cents - wealth, wealth, reserve: 0 };
+		if (wear && reserved.has(wear)) return { line, step, cash: cents, cost: 0, wealth: 0, reserve: -cents, spread: 0 };
+		const repaid = repaymentOf(line);
+		if (line.payment === undefined) return { line, step, cash: cents, cost: cents - repaid, wealth: repaid, reserve: 0, spread: 0 };
+		// Paid per quarter or year: the bank pays it at once, the cost is an even share of every month.
+		const payment = paymentOf(line);
+		const wealth = payment ? Math.round((repaid * cents) / payment) : 0;
+		const cost = payment ? Math.round((perMonth(line) * (payment - repaid)) / payment) : 0;
+		const spread = cost + wealth - cents;
+		return { line, step, cash: cents, cost, wealth, reserve: spread, spread };
 	});
 }
 
@@ -58,6 +66,8 @@ export interface Flow {
 	repayment: number;
 	/** Cost that did not leave the bank, minus payments from what was set aside. */
 	reserve: number;
+	/** The part of `reserve` from payments per quarter or year. */
+	spread: number;
 	/** `free` + repayment + savings: what the month adds to what you own minus what you owe, before wear. */
 	toWealth: number;
 }
@@ -87,6 +97,7 @@ export function flowOf(effects: Effect[]): Flow {
 		costReserve: sum("reserve", "cost"),
 		repayment,
 		reserve: effects.reduce((t, e) => t + e.reserve, 0),
+		spread: effects.reduce((t, e) => t + e.spread, 0),
 		toWealth: free + repayment + saving,
 	};
 }

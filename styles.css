@@ -102,6 +102,10 @@
 	display: inline-flex;
 }
 
+.fm-history-top button.fm-chip {
+	gap: var(--size-4-1);
+}
+
 .fm-count {
 	padding: 0 var(--size-4-2);
 	border-radius: var(--radius-l);
@@ -725,7 +729,7 @@
 	margin: 0;
 }
 
-.fm-line-row.is-off .fm-line-name > span:first-child,
+.fm-line-row.is-off .fm-line-name,
 .fm-line-row.is-off .fm-amount {
 	color: var(--text-faint);
 	text-decoration: line-through;
@@ -1175,15 +1179,47 @@ textarea.fm-setting-area {
 	color: var(--color-red);
 }
 
-.fm-tag {
+.fm-tag,
+.fm-cockpit button.fm-tag {
+	--fm-tag-colour: var(--text-muted);
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-2-2);
+	height: auto;
 	padding: 0 var(--size-4-2);
-	border: var(--border-width) solid var(--background-modifier-border-hover);
+	border: var(--border-width) solid color-mix(in srgb, var(--fm-tag-colour) 45%, transparent);
 	border-radius: var(--radius-l);
-	color: var(--text-muted);
+	background: color-mix(in srgb, var(--fm-tag-colour) 12%, transparent);
+	box-shadow: none;
+	color: var(--fm-tag-colour);
 	font-size: var(--font-ui-smaller);
 	font-weight: var(--font-normal);
 	line-height: 1.6;
 	white-space: nowrap;
+}
+
+.fm-tag.is-type,
+.fm-cockpit button.fm-tag.is-type { --fm-tag-colour: var(--color-blue); }
+.fm-tag.is-owner { --fm-tag-colour: var(--color-purple); }
+.fm-tag.is-rhythm { --fm-tag-colour: var(--color-orange); }
+.fm-tag.is-cancellable { --fm-tag-colour: var(--color-cyan); }
+.fm-tag.is-target { --fm-tag-colour: var(--color-yellow); }
+.fm-tag.is-deferrable { --fm-tag-colour: var(--color-pink); }
+.fm-tag.is-wealth { --fm-tag-colour: var(--color-green); }
+.fm-tag.is-stopped { --fm-tag-colour: var(--color-red); }
+.fm-tag.is-new { --fm-tag-colour: var(--text-accent); }
+
+.fm-cockpit button.fm-tag {
+	cursor: pointer;
+}
+
+.fm-cockpit button.fm-tag:hover {
+	border-color: var(--fm-tag-colour);
+}
+
+.fm-tag-icon {
+	display: inline-flex;
+	--icon-size: 0.95em;
 }
 
 .fm-tag.is-missing {
@@ -1712,5 +1748,292 @@ textarea.fm-setting-area {
 @container fm-cockpit (max-width: 480px) {
 	.fm-months {
 		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+}
+
+/* A line: who, what and its labels */
+
+.fm-line-words {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-2-2) var(--size-4-2);
+	min-width: 0;
+}
+
+.fm-cockpit .fm-line-words button.fm-line-name {
+	display: inline-block;
+	font-weight: var(--font-semibold);
+}
+
+.fm-line-product {
+	color: var(--text-muted);
+}
+
+.fm-line-row.is-off .fm-line-product,
+.fm-line-row.is-not-due .fm-amount {
+	color: var(--text-faint);
+}
+
+.fm-unit-name {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+
+.fm-cockpit button.fm-ended {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: var(--size-4-2);
+	width: 100%;
+	height: auto;
+	padding: var(--size-4-2) var(--size-4-3);
+	border: none;
+	border-top: var(--border-width) solid var(--background-modifier-border);
+	border-radius: 0 0 var(--fm-radius) var(--fm-radius);
+	background: transparent;
+	box-shadow: none;
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	cursor: pointer;
+}
+
+.fm-cockpit button.fm-ended:hover {
+	color: var(--text-normal);
+}
+
+/* Totals that open their calculation */
+
+.fm-cockpit button.fm-card {
+	align-items: stretch;
+	justify-content: flex-start;
+	height: auto;
+	border: 1.5px solid transparent;
+	background: var(--background-secondary);
+	box-shadow: none;
+	color: var(--text-normal);
+	text-align: left;
+	white-space: normal;
+	cursor: pointer;
+}
+
+.fm-cockpit button.fm-card:hover {
+	background: var(--background-modifier-hover);
+}
+
+.fm-cockpit button.fm-card.is-open {
+	border-color: var(--interactive-accent);
+}
+
+.fm-card-label,
+.fm-variant.is-choice .fm-variant-kind {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+}
+
+.fm-variant.is-choice .fm-variant-kind {
+	width: 100%;
+}
+
+.fm-card-delta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--size-2-1) var(--size-4-2);
+}
+
+.fm-card-open {
+	display: inline-flex;
+	color: var(--text-faint);
+	--icon-size: var(--icon-s);
+}
+
+.fm-variant-choose {
+	color: var(--text-muted);
+	font-size: var(--font-ui-medium);
+}
+
+.fm-receipt {
+	display: flex;
+	flex-direction: column;
+	margin-top: var(--size-4-3);
+	padding: var(--size-4-2) var(--size-4-4);
+	border: var(--border-width) solid var(--background-modifier-border);
+	border-radius: var(--fm-radius);
+	background: var(--background-secondary);
+}
+
+.fm-receipt-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 8em 8em;
+	align-items: baseline;
+	gap: var(--size-4-3);
+	padding: var(--size-4-1) 0;
+}
+
+.fm-receipt-row .fm-num,
+.fm-receipt-delta,
+.fm-receipt-versus {
+	text-align: right;
+}
+
+.fm-receipt-versus {
+	padding-right: calc(8em + var(--size-4-3));
+}
+
+.fm-receipt-name {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+
+.fm-receipt-row.is-total {
+	margin-top: var(--size-4-1);
+	padding-top: var(--size-4-2);
+	border-top: 2px solid var(--text-normal);
+	font-size: var(--font-ui-medium);
+	font-weight: var(--font-bold);
+}
+
+/* What was paid over the years */
+
+.fm-history {
+	--dialog-width: 720px;
+}
+
+.fm-history .modal-content {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-3);
+}
+
+.fm-history-top {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+}
+
+.fm-history-amount {
+	font-size: 1.9em;
+	font-weight: var(--font-bold);
+	font-variant-numeric: tabular-nums;
+}
+
+.fm-history-source {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.fm-history button.fm-screen {
+	border: none;
+	background: transparent;
+	box-shadow: none;
+	color: var(--text-muted);
+}
+
+.fm-history button.fm-screen.is-active {
+	background: var(--background-modifier-active-hover);
+	color: var(--text-normal);
+}
+
+.fm-steps-line line {
+	stroke: var(--fm-colour);
+	stroke-width: 3;
+	stroke-linecap: round;
+}
+
+.fm-steps-line line.is-light {
+	stroke-dasharray: 2 6;
+}
+
+/* Month by month, as a ledger: when, who, how much */
+.fm-ledger {
+	max-height: min(28em, 50vh);
+	margin: 0;
+	padding: 0;
+	overflow-y: auto;
+	border: var(--border-width) solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	list-style: none;
+}
+
+.fm-ledger-row {
+	display: grid;
+	grid-template-columns: 4.5em minmax(0, 1fr) auto 6em;
+	align-items: baseline;
+	gap: var(--size-4-2);
+	margin: 0;
+	padding: var(--size-4-1) var(--size-4-3);
+}
+
+.fm-ledger-row.is-year {
+	border-top: var(--border-width) solid var(--background-modifier-border);
+}
+
+.fm-ledger-row.is-now {
+	background: var(--background-modifier-hover);
+}
+
+.fm-ledger-row.is-expected {
+	color: var(--text-muted);
+}
+
+.fm-ledger-month {
+	color: var(--text-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.fm-ledger-what {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-2-2) var(--size-4-2);
+}
+
+.fm-ledger-row .fm-num {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+
+/* On a phone a line has its words on top and its amount below them. */
+@container fm-cockpit (max-width: 560px) {
+	.fm-line-row.has-check {
+		grid-template-columns: auto minmax(0, 1fr) 120px 32px;
+		row-gap: var(--size-4-1);
+	}
+
+	.fm-line-row.has-check .fm-line-words {
+		grid-column: 2 / -1;
+	}
+
+	.fm-line-row.has-check .fm-line-delta {
+		grid-column: 2;
+		grid-row: 2;
+	}
+
+	.fm-line-row.has-check .fm-amount {
+		grid-column: 3;
+		grid-row: 2;
+	}
+
+	.fm-line-row.has-check > .fm-icon-button {
+		grid-column: 4;
+		grid-row: 2;
+	}
+}
+
+@media (max-width: 560px) {
+	.fm-ledger-row {
+		grid-template-columns: 4em minmax(0, 1fr) auto;
+	}
+
+	.fm-ledger-delta {
+		display: none;
 	}
 }
