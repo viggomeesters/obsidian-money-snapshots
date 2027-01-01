@@ -1311,7 +1311,8 @@ export function unusedName(base: string, snapshots: Snapshot[]): string {
 }
 
 /** The lines per home, car or person, in the order they appear; those without one last. */
-export function byUnit(lines: Line[]): { unit: string; lines: Line[] }[] {
+export function byUnit(lines: Line[], homes: string[] = []): { unit: string; lines: Line[] }[] {
+	const place = (unit: string) => (homes.includes(unit.toLowerCase()) ? homes.indexOf(unit.toLowerCase()) : homes.length);
 	const groups = new Map<string, { unit: string; lines: Line[] }>();
 	for (const line of lines) {
 		const unit = line.unit ?? "";
@@ -1319,7 +1320,7 @@ export function byUnit(lines: Line[]): { unit: string; lines: Line[] }[] {
 		if (group) group.lines.push(line);
 		else groups.set(unit.toLowerCase(), { unit, lines: [line] });
 	}
-	return [...groups.values()].sort((a, b) => Number(!a.unit) - Number(!b.unit));
+	return [...groups.values()].sort((a, b) => Number(!a.unit) - Number(!b.unit) || place(a.unit) - place(b.unit));
 }
 
 /**
