@@ -2,7 +2,7 @@
 // (what leaves the bank), costs (what the month really costs) and wealth (what
 // repayment and deposits add to it), per month and per year. Whole cents.
 import { sharesIn } from "./covers.ts";
-import { budgetFor, linesIn, isLoan, isSplit, paymentOf, perMonth, repaymentOf, roleOf, stepOf, timeline, wearOf, type CategoryRule, type Line, type Snapshot, type Step } from "./model.ts";
+import { budgetFor, linesIn, isLoan, isSplit, paymentOf, perMonth, repaymentOf, roleOf, shiftMonth, stepOf, timeline, wearOf, type CategoryRule, type Line, type Snapshot, type Step } from "./model.ts";
 
 /** What one line does in a month. For anything but income: `cash = cost + wealth - reserve`. */
 export interface Effect {
@@ -177,6 +177,49 @@ export function yearFlow(snapshots: Snapshot[], year: string, rules: CategoryRul
 	const sum = flowOf([]);
 	for (const flow of known) for (const key of Object.keys(sum) as (keyof Flow)[]) sum[key] += flow[key];
 	return { year, months, sum, counted: known.length };
+}
+
+/** What leaves the bank in these months per category, the largest first. */
+export function spendingOf(flows: MonthFlow[]): { category: string; cents: number }[] {
+	const sums = new Map<string, { category: string; cents: number }>();
+	for (const e of flows.flatMap((f) => f.effects)) {
+		if (e.step === "income" || !e.cash) continue;
+		const id = e.line.category.trim().toLowerCase();
+		const sum = sums.get(id) ?? { category: e.line.category.trim(), cents: 0 };
+		sum.cents += e.cash;
+		sums.set(id, sum);
+	}
+	return [...sums.values()].filter((s) => s.cents).sort((a, b) => b.cents - a.cents);
+}
+
+/** Something that makes a month different from the usual one. */
+export interface Ahead {
+	month: string;
+	/** A month that is short after fixed costs, a one-off, a payment once or twice a year, or a line that stops. */
+	what: "short" | "once" | "yearly" | "stops";
+	/** The line it is about; null for the month itself. */
+	line: Line | null;
+	/** What it does to the bank: plus comes in. For a line that stops, what it changes per month. */
+	cents: number;
+}
+
+/** What stands out in the months from `from` on, by month; a short month first, then the largest amounts. */
+export function aheadOf(snapshots: Snapshot[], from: string, months: number, rules: CategoryRule[]): Ahead[] {
+	return Array.from({ length: months }, (_, i) => shiftMonth(from, i)).flatMap((month) => {
+		const flow = monthFlow(snapshots, month, rules);
+		if (!flow) return [];
+		const list: Ahead[] = [];
+		for (const { line, step, cash } of flow.effects) {
+			if (!cash || !(line.once || line.every === "year" || line.every === "half-year")) continue;
+			list.push({ month, what: line.once ? "once" : "yearly", line, cents: step === "income" ? cash : -cash });
+		}
+		for (const line of flow.snapshot.lines) {
+			const cents = perMonth(line);
+			if (line.stopped === month && !line.once && cents) list.push({ month, what: "stops", line, cents: stepOf(line, rules) === "income" ? -cents : cents });
+		}
+		list.sort((a, b) => Math.abs(b.cents) - Math.abs(a.cents));
+		return flow.afterFixed < 0 ? [{ month, what: "short", line: null, cents: flow.afterFixed }, ...list] : list;
+	});
 }
 
 /** The years to choose from: from the first snapshot to the last one or this year, whichever is later. */

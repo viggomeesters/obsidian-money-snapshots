@@ -1,6 +1,8 @@
 // The two charts, drawn as plain SVG in the theme's colours. Colours come from
 // classes in styles.css; this file only sets geometry.
 
+import { roleOf, type CategoryRule } from "./model.ts";
+
 export interface Segment {
 	label: string;
 	cents: number;
@@ -17,6 +19,8 @@ export interface Bar {
 	/** Drawn lighter: a projection. */
 	light: boolean;
 	tip: (el: HTMLElement) => void;
+	/** What a click on the bar opens. */
+	run?: () => void;
 }
 
 export interface LinePoint {
@@ -41,6 +45,15 @@ const COLOURS = 7;
 export function colourClass(index: number): string {
 	return index >= 0 && index < COLOURS ? `fm-c${index}` : "fm-c-other";
 }
+
+/** The colour of a budget category: its place among the expense categories; savings share one colour. */
+export function categoryColour(category: string, rules: CategoryRule[]): string {
+	if (roleOf(category, rules) === "savings") return "fm-c-savings";
+	return colourClass(rules.filter((r) => r.role === "expense").findIndex((r) => r.name.toLowerCase() === category.trim().toLowerCase()));
+}
+
+/** As wide as there is room, so the words keep their size in a small panel and on a phone. */
+const fitted = (wrap: HTMLElement): number => Math.min(720, Math.max(280, (wrap.clientWidth || 720) - 24));
 
 /** A round step that gives about `count` steps up to `max`. */
 export function niceStep(max: number, count = 4): number {
@@ -91,25 +104,25 @@ function grid(svg: SVGSVGElement, min: number, max: number, y: (v: number) => nu
 	}
 }
 
-/** Stacked bars, one per month, with the income as a line across each bar. */
-export function stackedBars(parent: HTMLElement, bars: Bar[], money: (cents: number) => string, label: string): void {
+/** Stacked bars, one per month, with the income as a line across each bar. With `fit` they share the width there is. */
+export function stackedBars(parent: HTMLElement, bars: Bar[], money: (cents: number) => string, label: string, fit = false): void {
 	const wrap = parent.createDiv({ cls: "fm-chart" });
 	const tip = tooltip(wrap);
-	const slot = bars.length > 18 ? 30 : 46;
 	const left = 64;
+	const slot = fit ? (fitted(wrap) - left - 12) / Math.max(1, bars.length) : bars.length > 18 ? 30 : 46;
 	const top = 12;
 	const bottom = 26;
 	const height = 240;
-	const width = Math.max(520, left + bars.length * slot + 12);
+	const width = fit ? fitted(wrap) : Math.max(520, left + bars.length * slot + 12);
 	// Up to a year fits the width; more months scroll sideways.
-	const svg = wrap.createSvg("svg", { attr: { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": label, preserveAspectRatio: "xMinYMid meet" }, cls: bars.length > 14 ? "is-wide" : [] });
+	const svg = wrap.createSvg("svg", { attr: { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": label, preserveAspectRatio: "xMinYMid meet" }, cls: !fit && bars.length > 14 ? "is-wide" : [] });
 	svg.setCssProps({ "--fm-chart-width": `${width}px` });
 	const max = Math.max(1, ...bars.map((b) => Math.max(b.marker, b.segments.reduce((sum, s) => sum + Math.max(0, s.cents), 0))));
 	const step = niceStep(max);
 	const topValue = Math.ceil(max / step) * step;
 	const y = (v: number) => top + (height - top - bottom) * (1 - v / topValue);
 	grid(svg, 0, topValue, y, left, width - 8, money);
-	const barWidth = Math.min(30, slot - 12);
+	const barWidth = Math.min(30, slot - (fit ? slot / 3 : 12));
 	for (const [index, bar] of bars.entries()) {
 		const x = left + index * slot + (slot - barWidth) / 2;
 		const g = svg.createSvg("g", { cls: bar.light ? ["fm-bar", "is-light"] : "fm-bar" });
@@ -123,9 +136,12 @@ export function stackedBars(parent: HTMLElement, bars: Bar[], money: (cents: num
 			const h = Math.max(1, y0 - y1 - 2);
 			g.createSvg("rect", { attr: { x, y: y0 - h, width: barWidth, height: h, rx: 2 }, cls: segment.colour });
 		}
-		if (bar.marker > 0) g.createSvg("line", { attr: { x1: x - 5, x2: x + barWidth + 5, y1: y(bar.marker), y2: y(bar.marker) }, cls: "fm-marker" });
-		if (bar.tick) svg.createSvg("text", { attr: { x: x + barWidth / 2, y: height - 8, "text-anchor": "middle" }, cls: "fm-tick" }).textContent = bar.tick;
-		const hit = svg.createSvg("rect", { attr: { x: left + index * slot, y: top, width: slot, height: height - top - bottom }, cls: "fm-hit" });
+		const over = Math.min(5, (slot - barWidth) / 2 - 1);
+		if (bar.marker > 0) g.createSvg("line", { attr: { x1: x - over, x2: x + barWidth + over, y1: y(bar.marker), y2: y(bar.marker) }, cls: "fm-marker" });
+		// Names that would touch: every other one.
+		if (bar.tick && !(fit && slot < 30 && index % 2)) svg.createSvg("text", { attr: { x: x + barWidth / 2, y: height - 8, "text-anchor": "middle" }, cls: "fm-tick" }).textContent = bar.tick;
+		const hit = svg.createSvg("rect", { attr: { x: left + index * slot, y: top, width: slot, height: height - top - bottom }, cls: bar.run ? ["fm-hit", "is-link"] : "fm-hit" });
+		if (bar.run) hit.addEventListener("click", bar.run);
 		hit.addEventListener("mousemove", (event) => tip.show(event, bar.tip));
 		hit.addEventListener("mouseleave", () => tip.hide());
 	}
@@ -136,11 +152,12 @@ export function lineChart(parent: HTMLElement, points: LinePoint[], series: Seri
 	const wrap = parent.createDiv({ cls: "fm-chart" });
 	const tip = tooltip(wrap);
 	const left = 72;
-	const right = 96;
+	// Room for the names at the line ends.
+	const right = series.some((s) => s.label) ? 96 : 24;
 	const top = 14;
 	const bottom = 26;
 	const height = 240;
-	const width = 720;
+	const width = fitted(wrap);
 	const svg = wrap.createSvg("svg", { attr: { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": label, preserveAspectRatio: "xMinYMid meet" } });
 	svg.setCssProps({ "--fm-chart-width": `${width}px` });
 	const all = points.flatMap((p) => p.values);
@@ -157,7 +174,8 @@ export function lineChart(parent: HTMLElement, points: LinePoint[], series: Seri
 	for (const [s, info] of series.entries()) {
 		const g = svg.createSvg("g", { cls: ["fm-line", info.colour] });
 		if (points.length > 1) g.createSvg("path", { attr: { d: points.map((p, i) => `${i && !p.gap ? "L" : "M"}${x(p.x).toFixed(1)} ${y(p.values[s]).toFixed(1)}` ).join(" ") } });
-		for (const p of points) g.createSvg("circle", { attr: { cx: x(p.x), cy: y(p.values[s]), r: points.length > 24 ? 2.5 : 4 }, cls: p.light ? "is-light" : [] });
+		// Many dots next to each other would only break the line up.
+		for (const p of points) if (points.length <= 24 || p.light) g.createSvg("circle", { attr: { cx: x(p.x), cy: y(p.values[s]), r: 4 }, cls: p.light ? "is-light" : [] });
 	}
 	// The names at the line ends, pushed apart where they would overlap.
 	const last = points[points.length - 1];

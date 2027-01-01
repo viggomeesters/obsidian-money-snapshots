@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { budgetActual, resultFrom, resultOf, toBankMonth } from "../src/bank.ts";
 import { linesBy } from "../src/covers.ts";
-import { checkState, effectsOf, flowOf, labelGaps, monthFlow, needsSplit, oneOffsOf, sourceParts, yearFlow, yearSpan, yearsOf, type Flow } from "../src/flows.ts";
+import { aheadOf, checkState, effectsOf, flowOf, labelGaps, monthFlow, needsSplit, oneOffsOf, sourceParts, spendingOf, yearFlow, yearSpan, yearsOf, type Flow } from "../src/flows.ts";
 import { budgetTotals, byUnit, changesByMonth, comparedWith, compareRows, DEFAULT_CATEGORIES, forecastsOf, laterWith, linesFor, linesIn, linesOf, newTable, overMonths, parseLines, planLineChange, priorLines, repaymentOf, stepOf, toSnapshot, totalProperties, withMonth, writeLines, type Line, type Snapshot } from "../src/model.ts";
 
 const RULES = DEFAULT_CATEGORIES;
@@ -489,4 +489,33 @@ test("a one-off belongs to one month in both perspectives", () => {
 	const all = [snap("2027-01", [line("salary", "Income", 300000), line("bonus", "Income", 50000, { once: true }), line("bill", "Housing", 20000, { once: true, covers: "next month" })])];
 	const net = (perspective: "liquidity" | "costs") => ["2027-01", "2027-02", "2027-03"].map((m) => oneOffsOf(effectsOf(linesBy(perspective, all, m, all[0]), RULES)).net);
 	assert.deepEqual([net("liquidity"), net("costs")], [[30000, 0, 0], [50000, -20000, 0]]);
+});
+
+test("spending adds up per category what leaves the bank, the largest first", () => {
+	const year = yearFlow([snap("2027-01", HOUSEHOLD)], "2027", RULES);
+	const flows = year.months.flatMap((m) => (m.flow ? [m.flow] : []));
+	const spending = spendingOf(flows);
+	// Upkeep and wear that nobody paid are no spending.
+	assert.deepEqual(spending.map((s) => s.category), ["Housing", "Living", "Savings", "Debts", "Children", "Subscriptions"]);
+	assert.equal(spending[0].cents, 12 * 120000);
+	assert.equal(spending.reduce((t, s) => t + s.cents, 0), year.sum.income - year.sum.free);
+});
+
+test("what is coming up: short months, one-offs, yearly payments and lines that stop", () => {
+	const lines = [
+		line("salary", "Income", 300000),
+		line("rent", "Housing", 250000),
+		line("gym", "Subscriptions", 3000, { stopped: "2027-03" }),
+		line("car-tax", "Transport", 0, { every: "year", due: "2", payment: 60000 }),
+		line("bonus", "Income", 20000, { once: true }),
+	];
+	const ahead = aheadOf([snap("2027-01", lines)], "2027-01", 3, RULES);
+	assert.deepEqual(ahead.map((a) => [a.month, a.what, a.line?.key ?? null, a.cents]), [
+		["2027-01", "once", "bonus", 20000],
+		["2027-02", "short", null, -13000],
+		["2027-02", "yearly", "car-tax", -60000],
+		["2027-03", "stops", "gym", 3000],
+	]);
+	// A month without a forecast has nothing to tell.
+	assert.deepEqual(aheadOf([], "2027-01", 3, RULES), []);
 });
