@@ -52,7 +52,7 @@ import { effectsOf, flowOf, hasMore, oneOffsOf, type Effect, type Flow } from ".
 import { bankOf, resultIn, yearBar } from "./year.ts";
 import { HistoryModal } from "./history-modal.ts";
 import { lineTags, payment, tag } from "./labels.ts";
-import { isMoved, linesBy, paymentFor, sharesBy, type Perspective } from "./covers.ts";
+import { isMoved, isSpread, linesBy, paymentFor, sharesBy, type Perspective } from "./covers.ts";
 import { HOME, Overview, parseNav, type Nav } from "./overview.ts";
 import { bankFolder } from "./config.ts";
 import type MoneySnapshots from "./main.ts";
@@ -1362,8 +1362,12 @@ export class Cockpit {
 		};
 		// A line that takes no part in the month stays where it is, so it can be switched on again.
 		// A one-off is out of the usual month, and out of the costs of a month it is not for.
-		const away = new Set((shares ?? []).filter((s) => s.once && s.moved && !s.paidIn).map((s) => s.line.key));
-		const own = linesOf(selected, at).filter((l) => !l.once || (perspective !== "basic" && !away.has(l.key)) || kind !== "budget");
+		const away = (l: Line) => {
+			if (!shares || !l.once) return false;
+			const share = shares.find((s) => s.line.key === l.key);
+			return perspective === "basic" || (share ? share.moved && !share.paidIn : isSpread(l, at));
+		};
+		const own = linesOf(selected, at).filter((l) => !away(l));
 		// A line for other months stands here as it is paid, perhaps only on the forecast of another month.
 		const paidLines = new Map<string, Line>();
 		for (const { line, snapshot, paidIn } of shares ?? [])

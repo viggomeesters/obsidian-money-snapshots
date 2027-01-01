@@ -194,3 +194,17 @@ test("a yearly bonus is a share of every month by costs, and basic has no one-of
 	assert.deepEqual(seen("costs", "2027-12"), [["salary", 300000, false], ["bonus", 10000, false]]);
 	for (const month of ["2027-01", "2027-02", "2027-12"]) assert.deepEqual(seen("basic", month), [["salary", 300000, false]]);
 });
+
+test("a one-off and an ordinary line with the same key stay apart", () => {
+	const first = [snap("2027-01", []), snap("2027-02", [line("mortgage", "Housing", 40000, { once: true, covers: "2027-01" })]), snap("2027-03", [line("mortgage", "Housing", 100000, { covers: "previous month" })])];
+	const basic = (all: Snapshot[], month: string) => sharesIn(all, month, null, true).map((s) => s.line.cents);
+	assert.deepEqual(["2027-01", "2027-02", "2027-03"].map((m) => basic(first, m)), [[], [100000], [100000]]);
+	assert.deepEqual(costs(first, "mortgage", MONTHS.slice(0, 3)), [40000, 100000, 100000]);
+	const bonus = [snap("2027-01", [line("bonus", "Income", 5000)]), snap("2027-03", [line("bonus", "Income", 120000, { once: true, covers: "year" })])];
+	assert.deepEqual(basic(bonus, "2027-01"), [5000]);
+	const share = sharesIn(bonus, "2027-01")[0];
+	assert.deepEqual([share.line.cents, share.once, share.line.once === true], [15000, false, false]);
+	// The overview still knows a one-off in the months around its payment.
+	const bill = [snap("2027-01", []), snap("2027-02", [line("bill", "Housing", 120000, { once: true, covers: "year" })])];
+	assert.deepEqual(["2027-01", "2027-02"].map((m) => monthFlow(bill, m, DEFAULT_CATEGORIES)?.effects.map((e) => [e.cost, e.line.once])), [[[10000, true]], [[10000, true]]]);
+});
