@@ -7,6 +7,7 @@ import {
 	budgetFor,
 	budgetSeries,
 	byCategory,
+	byRhythm,
 	byUnit,
 	categoryOrder,
 	averaged,
@@ -51,7 +52,7 @@ import { budgetActual, checksPass, resultFrom, resultOf, type BankMonth, type Bu
 import { effectsOf, flowOf, hasMore, type Effect, type Flow } from "./flows.ts";
 import { bankOf, resultIn, yearBar } from "./year.ts";
 import { HistoryModal } from "./history-modal.ts";
-import { lineTags, tag } from "./labels.ts";
+import { lineTags, payment, tag } from "./labels.ts";
 import { HOME, Overview, parseNav, type Nav } from "./overview.ts";
 import { bankFolder } from "./config.ts";
 import type MoneySnapshots from "./main.ts";
@@ -1329,7 +1330,17 @@ export class Cockpit {
 					home.createSpan({ text: part.unit || "Other" });
 					sub.createSpan({ cls: "fm-group-sum", text: this.plugin.money(sumOf(part.lines)) });
 				}
-				for (const line of part.lines) this.lineRow(group, selected, line, old.get(line.key) ?? null, !!before, sense, at);
+				const rhythms = kind === "budget" ? byRhythm(part.lines) : [{ label: "", lines: part.lines }];
+				// Only monthly lines need no heading.
+				const named = kind === "budget" && (rhythms.length > 1 || rhythms.some((r) => r.lines.some((l) => l.every || l.once)));
+				for (const r of rhythms) {
+					if (named) {
+						const head = group.createDiv({ cls: "fm-rhythm-head" });
+						head.createSpan({ text: r.label });
+						head.createSpan({ cls: "fm-group-sum", text: this.plugin.money(sumOf(r.lines)) });
+					}
+					for (const line of r.lines) this.lineRow(group, selected, line, old.get(line.key) ?? null, !!before, sense, at);
+				}
 			}
 			if (ended.length) {
 				const shown = this.showStopped.has(label);
@@ -1431,7 +1442,7 @@ export class Cockpit {
 			type.addEventListener("click", history(false));
 		}
 		if (!said.includes(product.toLowerCase())) cell.createSpan({ cls: "fm-line-product", text: product });
-		lineTags(cell, line, this.plugin.locale);
+		lineTags(cell, line, this.plugin.locale, hasStopped(line, month) ? undefined : payment(line, (cents) => this.plugin.money(cents), this.plugin.locale));
 		if (skipped) tag(cell, "Not this month");
 		if (stepOf(line, this.plugin.settings.categories) === "reserve") tag(cell, "Not paid yet", "is-rhythm");
 	}

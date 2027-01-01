@@ -435,6 +435,13 @@ const EVERY_WORDS: Record<Every | "month", string[]> = {
 };
 export const EVERIES: Every[] = ["quarter", "half-year", "year"];
 export const EVERY_LABEL: Record<Every | "month", string> = { month: "Monthly", quarter: "Quarterly", "half-year": "Half-yearly", year: "Yearly" };
+
+/** The lines by how often they are paid, from every month to once, each with its heading. */
+export function byRhythm(lines: Line[]): { label: string; lines: Line[] }[] {
+	const of = (every: Every | null) => lines.filter((l) => !l.once && (l.every ?? null) === every);
+	const groups = [null, "quarter", "half-year", "year"].map((every) => ({ label: EVERY_LABEL[(every as Every | null) ?? "month"], lines: of(every as Every | null) }));
+	return [...groups, { label: "One-off", lines: lines.filter((l) => l.once) }].filter((g) => g.lines.length);
+}
 const EVERY_MONTHS: Record<Every, number> = { quarter: 3, "half-year": 6, year: 12 };
 
 /** How often a line is paid; null for every month and for a word it does not know. */
