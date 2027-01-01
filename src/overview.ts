@@ -560,7 +560,8 @@ export class Overview {
 		}
 		this.head(el, category || "No category", `${this.money(group?.cents ?? 0)} · ${month}`);
 		if (!group) return this.nothing(el, `Nothing here in ${month}.`);
-		const units = byUnit(group.lines);
+		const homes = homesOf(this.budgets.flatMap((s) => s.lines));
+		const units = byUnit(group.lines, homes);
 		for (const part of units) {
 			// One sum per home, as soon as a line says which home it belongs to.
 			if (units.length > 1 || part.unit) {
@@ -569,7 +570,7 @@ export class Overview {
 				title.createSpan({ cls: "fm-over-sum", text: this.money(part.lines.reduce((t, l) => t + amount(byLine.get(l) as Effect), 0)) });
 			}
 			const list = el.createDiv({ cls: "fm-rows" });
-			for (const line of inOrder(part.lines, homesOf(this.budgets.flatMap((s) => s.lines)))) this.lineRow(list, line, amount(byLine.get(line) as Effect), true);
+			for (const line of inOrder(part.lines, homes)) this.lineRow(list, line, amount(byLine.get(line) as Effect), true);
 		}
 	}
 

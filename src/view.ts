@@ -295,6 +295,11 @@ export class Cockpit {
 
 	// --- Shared pieces ---
 
+	/** The homes in the order of the timeline, so every month shows them alike. */
+	private get homes(): string[] {
+		return homesOf(timeline(this.plugin.snapshots("budget")).flatMap((s) => s.lines));
+	}
+
 	private section(parent: HTMLElement, title: string, hint?: string): HTMLElement {
 		const section = parent.createDiv({ cls: "fm-section" });
 		const head = section.createDiv({ cls: "fm-section-head" });
@@ -338,7 +343,7 @@ export class Cockpit {
 			const once = effects.reduce((t, e) => (e.step === step && e.line.once ? t + e.cash : t), 0);
 			const parts = byCategory(lines, categoryOrder(lines.map((l) => l.category), rules)).flatMap((g) => {
 				const colour = step === "fixed" ? this.categoryColour(g.category) : undefined;
-				const units = step === "income" ? [{ unit: "", lines: g.lines }] : byUnit(g.lines);
+				const units = step === "income" ? [{ unit: "", lines: g.lines }] : byUnit(g.lines, this.homes);
 				const named = units.filter((u) => u.unit).length;
 				return units.map((u) => ({ id: `${g.category}|${u.unit}`.toLowerCase(), label: named && (u.unit || units.length > 1) ? `${g.category} · ${u.unit || "other"}` : g.category || "No category", cents: u.lines.reduce((t, l) => t + l.cents, 0), sign, colour }));
 			});
@@ -1006,7 +1011,7 @@ export class Cockpit {
 				cells(line, row.cents, sense);
 			}
 		};
-		const rows = kind === "budget" ? rowsInOrder(compareRows(snapshots), snapshots) : compareRows(snapshots);
+		const rows = kind === "budget" ? rowsInOrder(compareRows(snapshots), snapshots, this.homes) : compareRows(snapshots);
 		if (kind === "budget") {
 			const totals = snapshots.map((s) => flowOf(effectsOf(averaged(linesIn(s, s.at)), rules)));
 			total("Left after fixed costs", totals.map((t) => t.afterFixed), "up");
@@ -1304,7 +1309,7 @@ export class Cockpit {
 		const sums = new Map(now.map((l) => [l.key, l.cents]));
 		const sumOf = (items: Line[]) => items.reduce((t, l) => t + (sums.get(l.key) ?? 0), 0);
 		const elsewhere = new Map<string, Paid>();
-		const homes = homesOf([...timeline(snapshots).flatMap((s) => s.lines), ...selected.lines]);
+		const homes = this.homes;
 		// Positions keep the order of the note.
 		const ordered = (items: Line[]) => (kind === "budget" ? inOrder(items, homes) : items);
 		const lines = panel.createDiv({ cls: "fm-lines" });
@@ -1323,7 +1328,7 @@ export class Cockpit {
 			const ended = kind === "budget" ? items.filter((l) => hasStopped(l, at) && !elsewhere.has(l.key)) : [];
 			const live = items.filter((l) => !ended.includes(l));
 			// Income is one list: which home an allowance is for hardly matters.
-			const units = preset.category !== undefined && roleOf(preset.category, rules) === "income" ? [{ unit: "", lines: live }] : byUnit(live);
+			const units = preset.category !== undefined && roleOf(preset.category, rules) === "income" ? [{ unit: "", lines: live }] : byUnit(live, homes);
 			for (const part of units) {
 				// One sum per home, as soon as a line says which home it belongs to.
 				if (kind === "budget" && (units.length > 1 || part.unit)) {

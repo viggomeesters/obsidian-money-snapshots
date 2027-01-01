@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
-- Within a category lines that belong together stand together, in the same order every month: mortgage or rent, energy, water, internet, taxes, insurance, and other types by name (#63).
+- Within a category lines that belong together stand together, in the same order every month: mortgage or rent, energy, water, internet, taxes, insurance, and other types by name. The lists on the overview follow it too, instead of the amount (#63).
 
 ## [0.11.0] - 2027-01-01
 

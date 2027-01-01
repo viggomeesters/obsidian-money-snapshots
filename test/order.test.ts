@@ -1,7 +1,7 @@
 // Every amount and name here is invented.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Line, type Snapshot } from "../src/model.ts";
+import { byUnit, type Line, type Snapshot } from "../src/model.ts";
 import { inOrder, rowsInOrder } from "../src/order.ts";
 
 const line = (key: string, extra: Partial<Line> = {}): Line => ({ key, label: key, category: "Housing", type: "asset", owner: "", cents: 100, note: "", cells: [], ...extra });
@@ -38,5 +38,15 @@ test("snapshots side by side follow the same order, also for a line that came la
 	const snap = (at: string, lines: Line[]): Snapshot => ({ path: at, kind: "budget", name: at, at, status: "actual", partial: false, lines, problems: [] });
 	const snapshots = [snap("2027-01", [line("tap", { sort: "Water" })]), snap("2027-02", [line("tap", { sort: "Water" }), line("loan", { sort: "Mortgage" })])];
 	const rows = ["tap", "loan"].map((key) => ({ key, label: key, category: "Housing", type: "asset" as const, cents: [1, 2] }));
-	assert.deepEqual(rowsInOrder(rows, snapshots).map((r) => r.key), ["loan", "tap"]);
+	assert.deepEqual(rowsInOrder(rows, snapshots, []).map((r) => r.key), ["loan", "tap"]);
+});
+
+test("longer types and compounds find their place too", () => {
+	const lines = ["Garden", "Home insurance", "Zorgverzekering", "Property tax", "Wegenbelasting", "Syntax course", "Water"].map((sort) => line(sort, { sort }));
+	assert.deepEqual(keys(inOrder(lines)), ["Water", "Property tax", "Wegenbelasting", "Home insurance", "Zorgverzekering", "Garden", "Syntax course"]);
+});
+
+test("homes stand in one order, whatever this month's note says first", () => {
+	const lines = [line("a", { unit: "Lake street" }), line("b"), line("c", { unit: "Old flat" })];
+	assert.deepEqual(byUnit(lines, ["old flat", "lake street"]).map((g) => g.unit), ["Old flat", "Lake street", ""]);
 });

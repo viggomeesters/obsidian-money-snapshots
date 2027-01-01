@@ -20,6 +20,17 @@ const FIRST: string[][] = [
 	["depreciation", "afschrijving"],
 ];
 
+/** What a type can also end in or hold: `Home insurance`, `Zorgverzekering`, `Property tax`. */
+const ENDS = ["tax", "insurance", "belasting", "verzekering", "verzekeringen"];
+
+function rankOf(type: string): number {
+	const words = type.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+	const first = FIRST.findIndex((same) => same.includes(words[0] ?? ""));
+	if (first >= 0) return first;
+	const end = ENDS.find((e) => words.some((w) => w === e || (e.length > 3 && w.endsWith(e))));
+	return end ? FIRST.findIndex((same) => same.includes(end)) : FIRST.length;
+}
+
 const compare = (a: string, b: string): number => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
 
 /** The homes in the order in which the notes first name them. */
@@ -35,10 +46,10 @@ export function inOrder(lines: Line[], homes: string[] = homesOf(lines)): Line[]
 	const keyed = lines.map((line) => {
 		const type = (line.sort || shortName(line)).trim();
 		const word = /[\p{L}\p{N}]+/u.exec(type)?.[0].toLowerCase() ?? "";
-		const rank = FIRST.findIndex((words) => words.includes(word));
+		const rank = rankOf(type);
 		const home = homes.indexOf((line.unit ?? "").toLowerCase());
 		// Words for the same thing are one group.
-		return { line, type, rank: rank < 0 ? FIRST.length : rank, word: rank < 0 ? word : "", home: home < 0 ? homes.length : home };
+		return { line, type, rank, word: rank < FIRST.length ? "" : word, home: home < 0 ? homes.length : home };
 	});
 	keyed.sort(
 		(a, b) =>
@@ -48,14 +59,15 @@ export function inOrder(lines: Line[], homes: string[] = homesOf(lines)): Line[]
 			compare(a.type, b.type) ||
 			compare(a.line.owner, b.line.owner) ||
 			compare(a.line.provider || shortName(a.line), b.line.provider || shortName(b.line)) ||
-			compare(shortName(a.line), shortName(b.line)),
+			compare(shortName(a.line), shortName(b.line)) ||
+			compare(a.line.key, b.line.key),
 	);
 	return keyed.map((k) => k.line);
 }
 
 /** The rows of snapshots side by side, each in the place of its latest line. */
-export function rowsInOrder(rows: CompareRow[], snapshots: Snapshot[]): CompareRow[] {
+export function rowsInOrder(rows: CompareRow[], snapshots: Snapshot[], homes: string[]): CompareRow[] {
 	const byKey = new Map(rows.map((r) => [r.key, r]));
 	const latest = new Map(snapshots.flatMap((s) => s.lines).map((l) => [l.key, l]));
-	return inOrder([...latest.values()]).flatMap((l) => byKey.get(l.key) ?? []);
+	return inOrder([...latest.values()], homes).flatMap((l) => byKey.get(l.key) ?? []);
 }

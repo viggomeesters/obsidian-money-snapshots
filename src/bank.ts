@@ -1,7 +1,7 @@
 // Bank months, free of Obsidian: one note per closed month of bank exports,
 // written by another tool, and the comparison of a month with the budget that
 // counts in it. Read only; amounts are whole cents.
-import { inOrder } from "./order.ts";
+import { homesOf, inOrder } from "./order.ts";
 import {
 	budgetFor,
 	categoryOrder,
@@ -23,6 +23,7 @@ import {
 	type Role,
 	type Snapshot,
 	type Step,
+	timeline,
 } from "./model.ts";
 
 /** The header of the one table a bank month is read from; other tables in the note are passed by. */
@@ -210,11 +211,12 @@ export function budgetActual(month: BankMonth, snapshots: Snapshot[], rules: Cat
 	const booked = month.lines.map((line) => ({ line, category: (line.key ? byKey.get(line.key)?.category : undefined) ?? line.category }));
 	const names = categoryOrder([...planned.map((l) => l.category), ...booked.map((b) => b.category)], rules);
 	if (planned.some((l) => !l.category) || booked.some((b) => !b.category)) names.push("");
+	const homes = homesOf(timeline(snapshots).flatMap((s) => s.lines));
 	const rows: CategoryRow[] = [];
 	for (const category of names) {
 		const id = category.toLowerCase();
 		const role = roleOf(category, rules);
-		const mine = inOrder(planned.filter((l) => l.category.toLowerCase() === id));
+		const mine = inOrder(planned.filter((l) => l.category.toLowerCase() === id), homes);
 		const keys = new Map<string, KeyRow>();
 		for (const line of mine) keys.set(line.key, { key: line.key, label: lineTitle(line), budget: line.cents, actual: 0, delta: 0, lines: [] });
 		const loose: KeyRow = { key: "", label: "Without a budget key", budget: 0, actual: 0, delta: 0, lines: [] };
