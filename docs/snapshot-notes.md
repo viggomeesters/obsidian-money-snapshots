@@ -43,7 +43,7 @@ The first table with an amount column holds the lines. You can edit it by hand.
 | `Line` or `Position` | The name you see. |
 | `Category` | Budget: which category it belongs to. Its role (income, expense, savings, living) comes from the settings. |
 | `Type`, `Group`, `Owner` | Assets and debts: `asset` or `debt`, a group such as *Savings* or *Home*, and whose it is. A debt is a positive amount. |
-| `Amount` | Per month for a budget, the balance for assets and debts. Stored as `1911.97`; `1.911,97` and `€ 1,911.97` are read too. |
+| `Amount` | Per month for a budget, or one payment when the line has `Every`; the balance for assets and debts. Stored as `1911.97`; `1.911,97` and `€ 1,911.97` are read too. |
 | `Note` | Free text. |
 | `Key` | Keeps a line the same line across snapshots, so its trend survives a new name. Made for you; leave it as it is. |
 
@@ -53,7 +53,12 @@ These columns are optional. The plugin adds one to a note only when you fill it 
 
 | Column | Dutch | Meaning |
 | --- | --- | --- |
-| `Type` | `Soort` | Budget: what sort of line it is within its category, in your own words: salary, allowance, tax refund. A few words do something: `Upkeep` or `Maintenance` (`Onderhoud`) and `Depreciation` (`Afschrijving`) are a cost that leaves the bank only once paid; `Mortgage` or `Loan` (`Hypotheek`, `Lening`) asks for a split. |
+| `Type` | `Soort` | Budget: what sort of line it is within its category, in your own words: salary, internet, health insurance. Lines with the same type share one [history](overview.md#history). A few words do something: `Upkeep` or `Maintenance` (`Onderhoud`) and `Depreciation` (`Afschrijving`) are a cost that leaves the bank only once paid; `Mortgage` or `Loan` (`Hypotheek`, `Lening`) asks for a split. |
+| `Provider` | `Aanbieder`, `Leverancier` | Budget: who is paid or who pays, such as an energy company or an employer. It stands first on the line. |
+| `Owner` | `Eigenaar` | Budget: the person a line is for. |
+| `Account` | `Rekening` | Budget: the bank account it goes through. Shown in the details of a line. |
+| `Every` | `Ritme`, `Frequentie` | Budget: `quarter` (`kwartaal`), `half-year` (`halfjaar`) or `year` (`jaar`) for a line that is not paid every month. The amount is then that of one payment. |
+| `Due` | `Betaald in` | Budget: the months it is paid in, such as `1, 4, 7, 10` or `April`. One month is enough; the others follow from `Every`. Without it every month pays its share. |
 | `Leeway` | `Speelruimte` | Budget: what you can do about it. `fixed` (`ligt vast`), `cancellable` (`opzegbaar`), `target` (`richtbedrag`), `deferrable` (`uitstelbaar`) or `wealth` (`vermogen`). |
 | `Source` | `Bron`, `Herkomst` | Where the amount comes from. `[[Notes]]` and web addresses become links. |
 | `Checked` | `Gecontroleerd` | The day you last saw that it is right: `2026-12-31` or `31-12-2026`. |

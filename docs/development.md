@@ -12,6 +12,7 @@ npm ci
 | File | Holds |
 | --- | --- |
 | `src/model.ts` | The rules, free of Obsidian: reading and writing the table, amounts, totals, series and differences. |
+| `src/history.ts` | What was paid for one type of line over the years, by provider, person and home; free of Obsidian. |
 | `src/flows.ts` | The three perspectives, free of Obsidian: what a line does to liquidity, costs and wealth, per month and per year, and what is missing or out of date. |
 | `src/events.ts` | Paths and headers of new snapshot notes, as Bubble Vault events. |
 | `src/config.ts` | Settings and their defaults. |

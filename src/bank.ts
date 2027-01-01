@@ -7,6 +7,7 @@ import {
 	exactTable,
 	isMonth,
 	isDate,
+	lineTitle,
 	linesIn,
 	linesOf,
 	parseAmount,
@@ -214,7 +215,7 @@ export function budgetActual(month: BankMonth, snapshots: Snapshot[], rules: Cat
 		const role = roleOf(category, rules);
 		const mine = planned.filter((l) => l.category.toLowerCase() === id);
 		const keys = new Map<string, KeyRow>();
-		for (const line of mine) keys.set(line.key, { key: line.key, label: line.label, budget: line.cents, actual: 0, delta: 0, lines: [] });
+		for (const line of mine) keys.set(line.key, { key: line.key, label: lineTitle(line), budget: line.cents, actual: 0, delta: 0, lines: [] });
 		const loose: KeyRow = { key: "", label: "Without a budget key", budget: 0, actual: 0, delta: 0, lines: [] };
 		const single = role === "living" && mine.length === 1 ? keys.get(mine[0].key) : undefined;
 		for (const { line } of booked.filter((b) => b.category.toLowerCase() === id)) {

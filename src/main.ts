@@ -30,7 +30,7 @@ import {
 	sortSnapshots,
 	stepOf,
 	timeline,
-	takesPart,
+	countedIn,
 	toSnapshot,
 	totalProperties,
 	withTitle,
@@ -373,7 +373,7 @@ export default class MoneySnapshots extends Plugin {
 	/** The totals in the properties: those of the snapshot's first month, without the lines that take no part in it. */
 	private writeTotals(fm: Frontmatter, kind: Kind, lines: Line[]): void {
 		const at = kind === "budget" ? parseMonth(textOf(fm.period)) : "";
-		const counted = kind === "budget" ? lines.filter((l) => takesPart(l, at)) : lines;
+		const counted = kind === "budget" ? countedIn(lines, at) : lines;
 		for (const [key, value] of Object.entries(totalProperties(kind, counted, this.settings.categories))) fm[key] = value;
 	}
 
@@ -388,11 +388,13 @@ export default class MoneySnapshots extends Plugin {
 		return this.index?.get(snapshot.path)?.lines.find((l) => l.key === line.key) ?? line;
 	}
 
-	/** Gives a line the amount it has now in `snapshot` in the later forecasts; the split goes along only when it has one. */
+	/** Gives a line the amount it has now in `snapshot`, with how often it is paid, in the later forecasts; the split goes along only when it has one. */
 	async amountToLater(snapshot: Snapshot, line: Line): Promise<boolean> {
 		const now = await this.lineNow(snapshot, line);
 		const split = isSplit(now) && stepOf(now, this.settings.categories) !== "saving" ? { interest: now.interest, repayment: now.repayment } : {};
-		return this.changeIn(laterWith(snapshot, now, this.snapshots("budget")), now, (l) => ({ ...l, cents: now.cents, ...split }), `${now.label}: ${this.money(now.cents)}`, 0);
+		// Without a rhythm the months it is paid in may be something of the user's own.
+		const rhythm = (l: Line) => (now.every || l.every ? { every: now.every, due: now.due } : {});
+		return this.changeIn(laterWith(snapshot, now, this.snapshots("budget")), now, (l) => ({ ...l, cents: now.cents, ...rhythm(l), ...split }), `${now.label}: ${this.money(now.cents)}`, 0);
 	}
 
 	/** Changes the line in each of `list`; `own` of them are the snapshot on screen itself. */

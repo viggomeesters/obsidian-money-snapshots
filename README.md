@@ -36,6 +36,10 @@
 </tr>
 </table>
 
+![The history of internet: a line in the chart per provider, and below it a row per month with the provider and the amount](docs/images/history.png)
+
+*Click a line for its history: every provider, employer or insurer you had, and what it was each time.*
+
 ![The balance of the mortgage over time on the assets and debts dashboard, with a chip per position](docs/images/per-position.png)
 
 *Follow one account or loan through every balance you ever noted.*
@@ -55,6 +59,7 @@ The *Overview* tab brings it together: liquidity, costs and wealth. Under it Mon
 - **You see what is left, in steps.** After fixed costs, after living, and free; next to it what the month really costs, and what it adds to what you own.
 - **You see where the money goes.** Income, fixed costs, savings and what is left for living, per month, with a list of what changed since the previous snapshot.
 - **You can plan ahead.** Every month has a forecast, with as many scenarios next to it as you like. Switch a line off for one month, compare, and make the scenario you choose the forecast.
+- **You see when a bill really comes.** A yearly or quarterly payment leaves the bank in its own month, while the costs carry an even share every month.
 - **You do it once per change.** A snapshot counts until the next one starts, and a new one begins as a copy of the last, so you only change what differs.
 - **It stays yours.** Every snapshot is an ordinary note with a table. You can read and edit it without this plugin, and nothing leaves your vault.
 

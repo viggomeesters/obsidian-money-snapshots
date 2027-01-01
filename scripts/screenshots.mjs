@@ -62,7 +62,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // --- The invented household ---
 
-const TOTAL = 10;
+const TOTAL = 12;
 const made = await run(async (folder, vault, total) => {
 	const app = window.app;
 	if (app.vault.getName() !== vault) return { error: `The open vault is "${app.vault.getName()}", not "${vault}".` };
@@ -80,18 +80,18 @@ const made = await run(async (folder, vault, total) => {
 	const L = (label, category, amount, extra = {}) => ({ key: label.toLowerCase().replace(/[^a-z0-9]+/g, "-"), label, category, type: "asset", owner: "", cents: Math.round(amount * 100), note: "", cells: [], ...extra });
 	// What each line is, what can be done about it, where it comes from and when it was checked. The gym has no labels yet.
 	const labels = {
-		"Salary Robin": ["Salary", null, "Payslip", "2026-11-25"],
-		"Salary Sam": ["Salary", null, "Payslip", "2026-11-25"],
-		"Child benefit": ["Allowance", null, "Decision letter", "2026-10-02"],
-		Mortgage: ["Mortgage", "fixed", "Yearly statement of the bank", "2026-12-01", { unit: "Lake street", interest: 72000, repayment: 52000 }],
-		"Home insurance": ["Insurance", "cancellable", "Policy", "2026-09-14", { unit: "Lake street" }],
+		"Salary Robin": ["Salary", null, "Payslip", "2026-11-25", { label: "Full time", provider: "Northwind", owner: "Robin" }],
+		"Salary Sam": ["Salary", null, "Payslip", "2026-11-25", { label: "Four days", provider: "Bright Labs", owner: "Sam" }],
+		"Child benefit": ["Allowance", null, "Decision letter", "2026-10-02", { every: "quarter", due: "1, 4, 7, 10" }],
+		Mortgage: ["Mortgage", "fixed", "Yearly statement of the bank", "2026-12-01", { provider: "Harbour Bank", account: "Joint account", unit: "Lake street", interest: 72000, repayment: 52000 }],
+		"Home insurance": ["Insurance", "cancellable", "Policy", "2026-09-14", { provider: "Umbra", unit: "Lake street", every: "year", due: "3" }],
 		"Municipal taxes": ["Tax", "fixed", "Assessment 2026", "2026-03-02", { unit: "Lake street" }],
-		"Electricity and gas": ["Energy", "fixed", "Contract until June 2027", "2026-12-01"],
+		"Electricity and gas": ["Energy", "fixed", "Contract until June 2027", "2026-12-01", { provider: "Greenwatt" }],
 		Water: ["Water", "fixed", "Yearly bill", "2026-08-20"],
-		Internet: ["Internet", "cancellable", "Contract", "2026-12-01"],
+		Internet: ["Internet", "cancellable", "Contract", "2026-12-01", { label: "Fiber 1000", provider: "Fastline", account: "Joint account", note: "€ 45 until April 2028, then € 60." }],
 		"Car insurance and tax": ["Insurance", "fixed", "Policy", "2026-09-14"],
 		"Train pass": ["Travel", "cancellable", "Bank", "2026-12-01"],
-		"Health insurance": ["Insurance", "fixed", "Policy 2026", "2026-02-11"],
+		"Health insurance": ["Health insurance", "fixed", "Policy 2026", "2026-02-11", { provider: "Caretta" }],
 		Daycare: ["Daycare", "fixed", "Contract, two days", "2026-11-30"],
 		Streaming: ["Subscription", "cancellable", "Bank", "2026-12-01"],
 		Phones: ["Subscription", "cancellable", "", ""],
@@ -106,9 +106,9 @@ const made = await run(async (folder, vault, total) => {
 	const base = [
 		L("Salary Robin", "Income", 3350),
 		L("Salary Sam", "Income", 2480, { note: "four days a week" }),
-		L("Child benefit", "Benefits", 95),
+		L("Child benefit", "Benefits", 285),
 		L("Mortgage", "Housing", 1240),
-		L("Home insurance", "Housing", 38.5),
+		L("Home insurance", "Housing", 462),
 		L("Municipal taxes", "Housing", 86),
 		L("Electricity and gas", "Utilities", 145),
 		L("Water", "Utilities", 24.75),
@@ -130,15 +130,20 @@ const made = await run(async (folder, vault, total) => {
 	];
 	const change = (lines, edits, add = [], remove = []) => [...lines.filter((l) => !remove.includes(l.label)).map((l) => (l.label in edits ? { ...l, cents: Math.round(edits[l.label] * 100) } : l)), ...add];
 	const summer = change(base, { "Salary Robin": 3200, "Electricity and gas": 128, Daycare: 590, "Index fund": 300 }, [L("Car loan", "Debts", 189)]);
-	const second = change(base, { "Salary Sam": 1890, "Child benefit": 190, Daycare: 310, "Groceries and fun": 1500, "Index fund": 250 }, [L("Parental leave pay", "Income", 410), L("Rent of the old flat", "Housing", 640, { unit: "Old flat", sort: "Rent", leeway: "cancellable", origin: "Lease, ends in April", checked: "2026-12-10" })], ["Gym"]);
+	const second = change(base, { "Salary Sam": 1890, "Child benefit": 570, Daycare: 310, "Groceries and fun": 1500, "Index fund": 250 }, [L("Parental leave pay", "Income", 410), L("Rent of the old flat", "Housing", 640, { unit: "Old flat", sort: "Rent", leeway: "cancellable", origin: "Lease, ends in April", checked: "2026-12-10" })], ["Gym"]);
 	const daycare = change(second, { "Salary Sam": 2230, Daycare: 1180, "Index fund": 300 }, [], ["Parental leave pay", "Rent of the old flat"]);
 	let count = 0;
+	// Two years earlier, with another employer and other providers, so a line has a history.
+	const before = (lines, others) => label(lines).map((l) => (others[l.key] ? { ...l, ...others[l.key] } : l));
+	const early = { "salary-robin": { label: "Full time", provider: "Old Mill" }, internet: { label: "Cable 300", provider: "Cablecom", note: "" }, "health-insurance": { provider: "Oakshield" } };
 	const create = async (kind, name, at, status, lines, partial = false) => {
 		const path = await plugin.createSnapshot({ kind, name, at, status, partial, from: null });
 		if (!path) throw new Error(`Could not create ${name}.`);
-		if (!(await plugin.editLines(path, () => (kind === "budget" ? label(lines) : lines)))) throw new Error(`Could not fill ${name}.`);
+		if (!(await plugin.editLines(path, () => (kind === "budget" && !lines[0].provider ? label(lines) : lines)))) throw new Error(`Could not fill ${name}.`);
 		count++;
 	};
+	await create("budget", "Early 2025", "2025-02", "actual", before(change(base, { "Salary Robin": 2780, Internet: 52.5, "Health insurance": 286 }, [], ["Daycare"]), early));
+	await create("budget", "New job", "2025-11", "actual", before(change(summer, { "Salary Robin": 3050, Internet: 39.95, "Health insurance": 302 }), { "health-insurance": early["health-insurance"] }));
 	await create("budget", "After the summer", "2026-09", "actual", summer);
 	await create("budget", "December 2026", "2026-12", "actual", base);
 	const oneOff = [L("Bonus Robin", "Income", 1200, { sort: "Bonus", origin: "Letter from work", checked: "2026-12-10", once: true }), L("Boiler", "Housing", 3200, { unit: "Lake street", sort: "Upkeep", leeway: "fixed", origin: "Quote", checked: "2026-12-10", once: true, paid: true })];
@@ -184,6 +189,8 @@ const made = await run(async (folder, vault, total) => {
 		const wobble = (n) => Math.round(n * (1 + (((index * 7 + n) % 9) - 4) / 100) * 100) / 100;
 		const rows = [];
 		for (const line of budget) {
+			const due = labels[line.label]?.[4]?.due;
+			if (due && !due.split(", ").includes(String(Number(period.slice(5))))) continue;
 			if (line.category === "Living" || ["Upkeep", "Depreciation"].includes(line.sort)) continue;
 			const amount = ["Utilities", "Transport"].includes(line.category) ? wobble(line.cents / 100) : line.cents / 100;
 			rows.push([line.label, line.category, amount, "", line.key]);
@@ -302,8 +309,26 @@ await run(() => {
 });
 await shoot("side-by-side");
 
+// Taller, so the lines are in the picture too.
+const height = (px) => send("Emulation.setDeviceMetricsOverride", { width: 1180, height: px, deviceScaleFactor: 2, mobile: false });
+await height(1320);
 await show("budget", "snapshots", {}, { month: "2027-02", actual: false });
 await shoot("budget-snapshot");
+
+// What the amount above the lines is made of, and the history behind a line.
+const press = (selector, text) => run((selector, text) => [...document.querySelectorAll(selector)].find((el) => el.textContent.includes(text)).click(), selector, text);
+await press(".fm-cockpit button", "Left after fixed costs");
+await sleep(500);
+await shoot("calculation");
+await press(".fm-cockpit button", "Left after fixed costs");
+await sleep(300);
+await press(".fm-tag.is-type", "Internet");
+await sleep(800);
+await shoot("history");
+await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+await height(860);
+await sleep(300);
 
 await show("balance", "dashboard");
 await shoot("balance-dashboard");

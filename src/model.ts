@@ -15,6 +15,9 @@ export type PositionType = "asset" | "debt";
 /** What can be done about a cost: nothing, end it, steer it, put it off, or it is no cost but builds wealth. */
 export type Leeway = "fixed" | "cancellable" | "target" | "deferrable" | "wealth";
 
+/** A rhythm other than every month. */
+export type Every = "quarter" | "half-year" | "year";
+
 export const KIND_INFO: Record<Kind, { label: string; icon: string; line: string }> = {
 	budget: { label: "Months", icon: "calendar-days", line: "Line" },
 	balance: { label: "Assets and debts", icon: "landmark", line: "Position" },
@@ -49,6 +52,16 @@ export interface Line {
 	once?: boolean;
 	/** Budget, upkeep and depreciation only: money really left the bank for it. */
 	paid?: boolean;
+	/** Budget: who is paid or who pays, such as an energy company or an employer. */
+	provider?: string;
+	/** Budget: the bank account it goes through. */
+	account?: string;
+	/** Budget: how often it is paid when that is not every month; the amount is then the one of each payment. */
+	every?: Every | null;
+	/** Budget: the months of the year it is paid in, `1, 4, 7, 10`; empty when nobody knows yet. */
+	due?: string;
+	/** Set by `linesIn` on a line that is not paid every month: the amount of one payment, while `cents` is what the month pays. Never stored. */
+	payment?: number;
 	/** Budget: the part of a mortgage or loan payment that is interest. */
 	interest?: number | null;
 	/** Budget: the part that lowers the debt. */
@@ -245,7 +258,7 @@ export function categoryIndex(category: string, rules: CategoryRule[]): number {
 
 // --- The table of lines ---
 
-type Field = "label" | "category" | "type" | "owner" | "amount" | "note" | "key" | "leeway" | "source" | "checked" | "unit" | "stopped" | "skipped" | "once" | "paid" | "interest" | "repayment";
+type Field = "label" | "category" | "type" | "owner" | "amount" | "note" | "key" | "leeway" | "source" | "checked" | "unit" | "stopped" | "skipped" | "once" | "paid" | "interest" | "repayment" | "provider" | "account" | "every" | "due";
 
 const HEADER_FIELD: Record<string, Field> = {
 	line: "label",
@@ -300,6 +313,18 @@ const HEADER_FIELD: Record<string, Field> = {
 	rente: "interest",
 	repayment: "repayment",
 	aflossing: "repayment",
+	provider: "provider",
+	aanbieder: "provider",
+	leverancier: "provider",
+	account: "account",
+	rekening: "account",
+	every: "every",
+	frequency: "every",
+	ritme: "every",
+	frequentie: "every",
+	due: "due",
+	"paid in": "due",
+	"betaald in": "due",
 };
 
 const COLUMNS: Record<Kind, { field: Field; header: string }[]> = {
@@ -326,6 +351,11 @@ const OPTIONAL_COLUMNS: Record<Kind, { field: Field; header: string }[]> = {
 	budget: [
 		{ field: "unit", header: "For" },
 		{ field: "type", header: "Type" },
+		{ field: "provider", header: "Provider" },
+		{ field: "owner", header: "Owner" },
+		{ field: "account", header: "Account" },
+		{ field: "every", header: "Every" },
+		{ field: "due", header: "Due" },
 		{ field: "leeway", header: "Leeway" },
 		{ field: "source", header: "Source" },
 		{ field: "checked", header: "Checked" },
@@ -395,6 +425,62 @@ export const LEEWAY_LABEL: Record<Leeway, string> = {
 export function parseLeeway(text: string): Leeway | null {
 	const word = text.trim().toLowerCase();
 	return LEEWAYS.find((l) => LEEWAY_WORDS[l].includes(word)) ?? null;
+}
+
+const EVERY_WORDS: Record<Every | "month", string[]> = {
+	month: ["month", "monthly", "maand", "maandelijks"],
+	quarter: ["quarter", "quarterly", "kwartaal", "per kwartaal"],
+	"half-year": ["half-year", "half year", "half-yearly", "halfjaar", "halfjaarlijks"],
+	year: ["year", "yearly", "annual", "annually", "jaar", "jaarlijks"],
+};
+export const EVERIES: Every[] = ["quarter", "half-year", "year"];
+export const EVERY_LABEL: Record<Every | "month", string> = { month: "Monthly", quarter: "Quarterly", "half-year": "Half-yearly", year: "Yearly" };
+const EVERY_MONTHS: Record<Every, number> = { quarter: 3, "half-year": 6, year: 12 };
+
+/** How often a line is paid; null for every month and for a word it does not know. */
+export function parseEvery(text: string): Every | null {
+	const word = text.trim().toLowerCase();
+	return EVERIES.find((e) => EVERY_WORDS[e].includes(word)) ?? null;
+}
+
+const MONTH_WORDS = "jan january januari|feb february februari|mar mrt march maart|apr april|may mei|jun june juni|jul july juli|aug august augustus|sep sept september|oct okt october oktober|nov november|dec december".split("|").map((words) => words.split(" "));
+
+/** The months of the year in a cell as `1, 4, 7, 10`, also from `2027-04`, `Apr` or `april`; what is no month is left out. */
+export function parseDue(text: string): string {
+	const months = text
+		.split(/[,;\s]+/)
+		.map((m) => (/^\d{1,2}$/.test(m) ? Number(m) : Number(parseMonth(m).slice(5)) || MONTH_WORDS.findIndex((words) => words.includes(m.toLowerCase())) + 1))
+		.filter((m) => m >= 1 && m <= 12);
+	return [...new Set(months)].sort((a, b) => a - b).join(", ");
+}
+
+/** The months of the year a line is paid in: one month is enough, the others follow from the rhythm. */
+export function dueMonths(line: Line): number[] {
+	const named = (line.due ?? "").split(", ").filter(Boolean).map(Number);
+	if (!line.every || named.length !== 1) return named;
+	const step = EVERY_MONTHS[line.every];
+	return Array.from({ length: 12 / step }, (_, i) => ((named[0] - 1 + i * step) % 12) + 1).sort((a, b) => a - b);
+}
+
+/** The amount of one payment, also on a line as it counts in one month. */
+export function paymentOf(line: Line): number {
+	return line.payment ?? line.cents;
+}
+
+/** What a line comes down to per month. */
+export function perMonth(line: Line): number {
+	if (!line.every || line.once) return paymentOf(line);
+	// Months that are named decide how often it is paid: a tax in ten terms is `year` with ten months.
+	const times = dueMonths(line).length || 12 / EVERY_MONTHS[line.every];
+	return Math.round((paymentOf(line) * times) / 12);
+}
+
+/** What a line pays in `month`: the whole payment in its own months, nothing in the others, and an even share while its months are not known. */
+export function paidIn(line: Line, month: string): number {
+	if (!line.every || line.once) return paymentOf(line);
+	const due = dueMonths(line);
+	if (!due.length || !isMonth(month)) return perMonth(line);
+	return due.includes(Number(month.slice(5))) ? paymentOf(line) : 0;
 }
 
 /** A day as `YYYY-MM-DD`, also from `31-12-2026`; empty when it is none. */
@@ -566,6 +652,10 @@ function readTable(text: string[], kind?: Kind): ReadTable {
 			paid: isYes(cell(row, "paid")),
 			interest: parseAmount(cell(row, "interest")),
 			repayment: parseAmount(cell(row, "repayment")),
+			provider: cell(row, "provider"),
+			account: cell(row, "account"),
+			every: parseEvery(cell(row, "every")),
+			due: parseDue(cell(row, "due")),
 			cells: row,
 			source: text[table.start + 2 + index],
 		};
@@ -573,6 +663,9 @@ function readTable(text: string[], kind?: Kind): ReadTable {
 		if (kind === "budget") {
 			if (cell(row, "leeway") && !line.leeway) problems.push(`"${label}" has the leeway "${cell(row, "leeway")}", which is not one of ${LEEWAYS.join(", ")}; it counts as not labelled.`);
 			if (cell(row, "stopped") && !line.stopped) problems.push(`"${label}" has stopped from "${cell(row, "stopped")}", which is no month such as 2027-02; it goes on counting.`);
+			const every = cell(row, "every");
+			if (every && !line.every && !EVERY_WORDS.month.includes(every.trim().toLowerCase())) problems.push(`"${label}" is paid every "${every}", which is not one of month, ${EVERIES.join(", ")}; it counts every month.`);
+			if (cell(row, "due") && !line.due) problems.push(`"${label}" is paid in "${cell(row, "due")}", which names no month such as 4 or 1, 7; it is spread over the year.`);
 			const unread = unreadMonths(cell(row, "skipped"));
 			if (unread.length) problems.push(`"${label}" skips "${unread.join(", ")}", which is no month such as 2027-02; it counts then.`);
 			for (const field of ["interest", "repayment"] as const) if (cell(row, field) && line[field] === null) problems.push(`"${label}" has no readable ${field}.`);
@@ -627,6 +720,12 @@ function fieldText(line: Line, field: Field, kind: Kind): string {
 		case "once":
 		case "paid":
 			return line[field] ? "yes" : "";
+		case "provider":
+		case "account":
+		case "due":
+			return line[field] ?? "";
+		case "every":
+			return line.every ?? "";
 		case "interest":
 		case "repayment": {
 			const cents = line[field] ?? null;
@@ -652,6 +751,10 @@ function cellValue(cell: string, field: Field, kind: Kind): string {
 			return parseMonth(cell);
 		case "skipped":
 			return parseMonths(cell);
+		case "every":
+			return parseEvery(cell) ?? "";
+		case "due":
+			return parseDue(cell);
 		case "once":
 		case "paid":
 			return isYes(cell) ? "yes" : "";
@@ -778,6 +881,11 @@ export function parseKind(value: unknown): Kind | null {
 	return text === "budget" || text === "balance" ? text : null;
 }
 
+/** Whether a note only shares the category: an event about money, without the property `finance`, a month or date, or a table of lines. */
+function isOther(fm: Frontmatter, found: boolean): boolean {
+	return !found && !text(fm.finance) && !text(fm.period) && !text(fm.date);
+}
+
 export function text(value: unknown): string {
 	if (typeof value === "string") return value.trim();
 	if (typeof value === "number") return String(value);
@@ -874,6 +982,7 @@ export function toSnapshot(path: string, fm: Frontmatter, content: string): Snap
 	const kind = parseKind(financeOf(fm));
 	if (!kind) return null;
 	const parsed = parseLines(content, kind);
+	if (isOther(fm, parsed.found)) return null;
 	const problems = [...parsed.problems];
 	if (!parsed.found) problems.push("This note has no table of lines yet.");
 	const base = path.split("/").pop()?.replace(/\.md$/i, "") ?? path;
@@ -939,6 +1048,22 @@ export function previousOf(snapshot: Snapshot, snapshots: Snapshot[]): Snapshot 
 	return before.length ? before[before.length - 1] : null;
 }
 
+// --- Names ---
+
+/** The name without the home, car or person the line belongs to, when it starts with that: the heading above it says it already. */
+export function shortName(line: Line): string {
+	const unit = line.unit ?? "";
+	if (!unit || !line.label.toLowerCase().startsWith(unit.toLowerCase())) return line.label;
+	return /^\s*[·:–-]\s*(.+)$/.exec(line.label.slice(unit.length))?.[1] ?? line.label;
+}
+
+/** A line in a few words where no labels stand next to it: `Fastline · Fiber 1000`, `Caretta · Health insurance · Sam`. */
+export function lineTitle(line: Line): string {
+	const parts = [line.provider ?? "", shortName(line), line.owner].filter(Boolean);
+	const words = (text: string) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+	return parts.filter((p, i) => !parts.some((other, j) => j !== i && (words(other) === words(p) ? j < i : words(other).includes(words(p))))).join(" · ");
+}
+
 // --- Totals ---
 
 /**
@@ -963,17 +1088,17 @@ export function isLoan(line: Line): boolean {
 /** Interest and repayment, where given, lie between nothing and the whole amount, also together. */
 export function splitFits(line: Line): boolean {
 	const parts = [line.interest ?? 0, line.repayment ?? 0];
-	return parts.every((p) => p >= 0) && parts[0] + parts[1] <= Math.max(line.cents, 0);
+	return parts.every((p) => p >= 0) && parts[0] + parts[1] <= Math.max(paymentOf(line), 0);
 }
 
 export function isSplit(line: Line): boolean {
 	return (line.interest ?? null) !== null || (line.repayment ?? null) !== null;
 }
 
-/** The part of a payment that lowers a debt; 0 when it is not split or the split does not fit. */
+/** The part of one payment that lowers a debt; 0 when it is not split or the split does not fit. */
 export function repaymentOf(line: Line): number {
 	if (!isSplit(line) || !splitFits(line)) return 0;
-	return line.repayment ?? line.cents - (line.interest ?? 0);
+	return line.repayment ?? paymentOf(line) - (line.interest ?? 0);
 }
 
 /** The place of a line in the month: the category's role, refined by the line's own leeway and type. */
@@ -982,7 +1107,7 @@ export function stepOf(line: Line, rules: CategoryRule[]): Step {
 	if (role === "income") return "income";
 	// The interest of a split payment is a cost, also when the line is labelled as wealth.
 	// Without such a label or type, an interest column on savings is the note's own, such as a rate.
-	const interest = (line.leeway === "wealth" || isLoan(line)) && isSplit(line) && splitFits(line) && repaymentOf(line) < line.cents;
+	const interest = (line.leeway === "wealth" || isLoan(line)) && isSplit(line) && splitFits(line) && repaymentOf(line) < paymentOf(line);
 	if ((role === "savings" || line.leeway === "wealth") && !interest) return "saving";
 	if (wearOf(line) && !line.paid) return "reserve";
 	if (line.leeway === "deferrable") return "later";
@@ -1024,9 +1149,19 @@ export function linesOf(snapshot: Snapshot, month: string): Line[] {
 	return snapshot.kind === "balance" ? snapshot.lines : snapshot.lines.filter((l) => month === snapshot.at || !l.once);
 }
 
-/** The lines of a snapshot that count in `month`. */
+/** The lines that take part in `month`, each with what it pays then. */
+export function countedIn(lines: Line[], month: string): Line[] {
+	return lines.filter((l) => takesPart(l, month)).map((l) => (l.every && !l.once ? { ...l, cents: paidIn(l, month), payment: paymentOf(l) } : l));
+}
+
+/** The lines from `linesIn` with their share per month, to compare months: when a bill happens to be paid is no change. `payment` stays, so a split into interest and repayment still fits. */
+export function averaged(lines: Line[]): Line[] {
+	return lines.map((l) => (l.payment === undefined ? l : { ...l, cents: perMonth(l) }));
+}
+
+/** The lines of a snapshot that count in `month`, each with what it pays then. */
 export function linesIn(snapshot: Snapshot, month: string): Line[] {
-	return snapshot.kind === "balance" ? snapshot.lines : linesOf(snapshot, month).filter((l) => takesPart(l, month));
+	return snapshot.kind === "balance" ? snapshot.lines : countedIn(linesOf(snapshot, month), month);
 }
 
 /** The lines for a copy that starts in `at`: for the same month all of them, for another without what stopped. */
@@ -1190,7 +1325,7 @@ export function budgetSeries(snapshots: Snapshot[], until: string, limit = 600):
 	return points.slice(-limit);
 }
 
-function monthsBetween(from: string, to: string): number {
+export function monthsBetween(from: string, to: string): number {
 	const [fy, fm] = from.split("-").map(Number);
 	const [ty, tm] = to.split("-").map(Number);
 	return (ty - fy) * 12 + tm - fm;
@@ -1235,17 +1370,17 @@ export interface LineChange {
 	delta: number;
 }
 
-/** What changed from `before` to `after`, by key: new, gone and changed lines, largest change first. */
+/** What changed from `before` to `after` per month, by key: new, gone and changed lines, largest change first. */
 export function diffLines(before: Line[], after: Line[]): LineChange[] {
-	const old = new Map(before.map((l) => [l.key, l]));
+	const old = new Map(averaged(before).map((l) => [l.key, l]));
 	const changes: LineChange[] = [];
-	for (const line of after) {
+	for (const line of averaged(after)) {
 		const was = old.get(line.key);
 		old.delete(line.key);
-		if (!was) changes.push({ key: line.key, label: line.label, category: line.category, before: null, after: line.cents, delta: line.cents });
-		else if (was.cents !== line.cents) changes.push({ key: line.key, label: line.label, category: line.category, before: was.cents, after: line.cents, delta: line.cents - was.cents });
+		if (!was) changes.push({ key: line.key, label: lineTitle(line), category: line.category, before: null, after: line.cents, delta: line.cents });
+		else if (was.cents !== line.cents) changes.push({ key: line.key, label: lineTitle(line), category: line.category, before: was.cents, after: line.cents, delta: line.cents - was.cents });
 	}
-	for (const line of old.values()) changes.push({ key: line.key, label: line.label, category: line.category, before: line.cents, after: null, delta: -line.cents });
+	for (const line of old.values()) changes.push({ key: line.key, label: lineTitle(line), category: line.category, before: line.cents, after: null, delta: -line.cents });
 	return changes.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || a.label.localeCompare(b.label));
 }
 
@@ -1258,17 +1393,17 @@ export interface CompareRow {
 	cents: (number | null)[];
 }
 
-/** Every line of `snapshots` side by side, by key; the label and category of the latest snapshot that has the line. */
+/** Every line of `snapshots` side by side with its amount per month, by key; the label and category of the latest snapshot that has the line. */
 export function compareRows(snapshots: Snapshot[]): CompareRow[] {
 	const rows = new Map<string, CompareRow>();
 	for (const [index, snapshot] of snapshots.entries())
-		for (const line of linesIn(snapshot, snapshot.at)) {
+		for (const line of averaged(linesIn(snapshot, snapshot.at))) {
 			let row = rows.get(line.key);
 			if (!row) {
-				row = { key: line.key, label: line.label, category: line.category, type: line.type, cents: snapshots.map(() => null) };
+				row = { key: line.key, label: lineTitle(line), category: line.category, type: line.type, cents: snapshots.map(() => null) };
 				rows.set(line.key, row);
 			}
-			row.label = line.label;
+			row.label = lineTitle(line);
 			row.category = line.category;
 			row.type = line.type;
 			row.cents[index] = line.cents;

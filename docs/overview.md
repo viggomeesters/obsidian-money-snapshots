@@ -34,11 +34,17 @@ A step the month has no lines for is left out. What is left at the end is **Free
 
 ![February 2027 on the Months tab: the year as twelve blocks, the forecast with a scenario and the actual next to it, and the lines with a check box each](images/budget-snapshot.png)
 
-Everything lands on a month. The *Months* tab shows the year as twelve blocks, January to December, each with what the forecast leaves after fixed costs. A check mark gives what it really was; `+1` says there is one more forecast. Below it is the open month, with:
+Everything lands on a month. The *Months* tab shows the year as twelve blocks, January to December, each with what the forecast leaves after fixed costs. A check mark gives what it really was. Below it is the open month, with:
 
 - **Forecast**: what you expect. One forecast counts per month. A month without its own carries on from the one before; *Forecast for this month only* makes it one, and the months after then follow that new one.
-- **Scenarios**: as many as you like, each a copy you can change freely. They count nowhere and show the difference with the forecast. *Make this the forecast* swaps the two.
+- **Scenario**: pick one from the menu, or make a new one: as many as you like, each a copy you can change freely. They count nowhere and show the difference with the forecast. *Make this the forecast* swaps the two.
 - **Actual**: what the bank says once the month is closed, per category next to the forecast. It comes from a [bank month](bank-months.md).
+
+Click **Left after fixed costs**, **Income** or **Fixed costs** for the calculation behind it:
+
+![What is left in February 2027: income, each group of fixed costs and the result, with the change from January](images/calculation.png)
+
+A line is short: who it is with, its type, the product and its labels. Everything else, such as the account and the note, is one click away. Lines that stopped are folded away at the end of their category.
 
 The **check box** in front of a line says whether it takes part in this month. Switched off, it stays in sight and counts again the month after.
 
@@ -51,6 +57,18 @@ The menu of a line (•••) changes more than one month:
 The check box works on this forecast only; after a stop it lets the line count again from this month on, and keeps the months in between off.
 
 The choices in the menu also change the later forecasts that hold the same line, by key and name; confirmed ones stay as they were.
+
+## Not every month
+
+A line that is paid per quarter, half-year or year has the amount of one payment, and the months it is paid in. Your bank pays the whole amount in those months and nothing in the others, so *Left after fixed costs* shows the month in which the bill really comes. In *Costs* it counts evenly in every month. That share follows the months in which the line takes part, so switching off the month of payment, or stopping a line right after it, makes the two differ over the year. *Side by side* and *What changed* compare the amounts per month. When you do not know the month yet, every month pays its share and the label says *spread*.
+
+## History
+
+![The history of internet: a line in the chart per provider, and below it a row per month with the provider and the amount](images/history.png)
+
+Click the name of a line for its details and its history: every amount it had in your snapshots, a row per month with who it was with, the earliest first. The list opens at today. A new job follows the one before it, because the history goes by the *type* of a line and the person it is for. Click the label of the type, such as *Internet*, for the same list without the details of the line; *Everyone* adds the lines of the others. Months nobody noted anything about are one row with `…`.
+
+The history reads your confirmed snapshots and forecasts, never a scenario. Amounts are per month, also for a yearly bill. A line without a type has a history of its own, by its key. When a snapshot skips a line for three months or less and nobody took its place, the history runs on.
 
 ## How the three fit together
 

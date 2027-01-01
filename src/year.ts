@@ -1,7 +1,7 @@
 import { setIcon } from "obsidian";
 import { budgetActual, resultOf, type BankMonth, type MonthResult } from "./bank.ts";
 import { yearFlow, yearSpan } from "./flows.ts";
-import { atLabel, dateKey, forecastsOf, shortMonth, type Snapshot } from "./model.ts";
+import { atLabel, dateKey, shortMonth, type Snapshot } from "./model.ts";
 import type MoneySnapshots from "./main.ts";
 
 /** The bank month of `month`; the last note counts when there are two. */
@@ -38,20 +38,14 @@ export function yearBar(parent: HTMLElement, plugin: MoneySnapshots, year: strin
 	step(-1, "chevron-left", "Previous year");
 	head.createSpan({ cls: "fm-year-name", text: year });
 	step(1, "chevron-right", "Next year");
-	head.createSpan({ cls: "fm-muted", text: "Left after fixed costs, by the forecast; with a check mark what it really was" });
 	const grid = box.createDiv({ cls: "fm-months" });
 	for (const { month: one, flow } of yearFlow(snapshots, year, plugin.settings.categories).months) {
 		const bank = bankOf(plugin, one);
 		const result = bank ? resultIn(plugin, bank, snapshots) : null;
-		const scenarios = forecastsOf(snapshots, one).others.length;
 		const active = one === month;
 		const block = grid.createEl("button", { cls: ["fm-month", active ? "is-active" : "", one === today.slice(0, 7) ? "is-now" : "", flow || bank ? "" : "is-empty"], attr: { type: "button", "aria-pressed": String(active), "data-hold": `month ${one}` } });
 		const name = block.createSpan({ cls: "fm-month-name" });
 		name.createSpan({ text: shortMonth(one, false, plugin.locale) });
-		if (scenarios) {
-			name.createSpan({ cls: "fm-count", text: `+${scenarios}`, attr: { "aria-hidden": "true" } });
-			name.createSpan({ cls: "fm-hidden", text: `, ${scenarios} more ${scenarios === 1 ? "forecast" : "forecasts"}, ` });
-		}
 		block.createSpan({ cls: ["fm-month-value", flow && flow.afterFixed < 0 ? "fm-negative" : ""], text: flow ? plugin.money(flow.afterFixed, true) : "–" });
 		// Every block has the line of the actuals, so the row keeps its height.
 		const actual = block.createSpan({ cls: ["fm-month-actual", (result?.afterFixed ?? 0) < 0 ? "fm-negative" : ""] });
