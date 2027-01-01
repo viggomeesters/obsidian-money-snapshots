@@ -48,7 +48,7 @@ import {
 	type Step,
 } from "./model.ts";
 import { budgetActual, checksPass, resultFrom, resultOf, type BankMonth, type BudgetActual, type CategoryRow } from "./bank.ts";
-import { effectsOf, flowOf, hasMore, type Effect, type Flow } from "./flows.ts";
+import { effectsOf, flowOf, hasMore, oneOffsOf, type Effect, type Flow } from "./flows.ts";
 import { bankOf, resultIn, yearBar } from "./year.ts";
 import { HistoryModal } from "./history-modal.ts";
 import { lineTags, payment, tag } from "./labels.ts";
@@ -303,7 +303,7 @@ export class Cockpit {
 	}
 
 	/** A total; with `run` it is a button that opens its calculation. */
-	private card(parent: HTMLElement, label: string, cents: number, delta: number | null, sense: Sense, sub?: string, run?: { open: boolean; click: () => void }): void {
+	private card(parent: HTMLElement, label: string, cents: number, delta: number | null, sense: Sense, sub?: string, run?: { open: boolean; click: () => void }, note?: string): void {
 		const card = run
 			? parent.createEl("button", { cls: ["fm-card", run.open ? "is-open" : ""], attr: { type: "button", "aria-expanded": String(run.open), "data-hold": `card ${label}` } })
 			: parent.createDiv({ cls: "fm-card" });
@@ -318,6 +318,7 @@ export class Cockpit {
 		if (under && delta) this.deltaEl(under, delta, sense);
 		else if (under && delta === 0) under.createSpan({ cls: "fm-muted", text: "No change" });
 		if (under && sub) under.createSpan({ cls: "fm-card-sub fm-muted", text: sub });
+		if (note) card.createSpan({ cls: "fm-card-note", text: note });
 	}
 
 	/** The total whose calculation is open. */
@@ -332,13 +333,16 @@ export class Cockpit {
 		const perLine = (effects: Effect[], step: Step, sign: 1 | -1): Part[] =>
 			effects.filter((e) => e.step === step && e.cash).sort((a, b) => b.cash - a.cash).map((e) => ({ id: e.line.key, label: lineTitle(e.line), cents: e.cash, sign }));
 		const perCategory = (effects: Effect[], step: Step, sign: 1 | -1): Part[] => {
-			const lines = effects.filter((e) => e.step === step).map((e) => e.line);
-			return byCategory(lines, categoryOrder(lines.map((l) => l.category), rules)).flatMap((g) => {
+			const lines = effects.filter((e) => e.step === step && !e.line.once).map((e) => e.line);
+			const once = effects.reduce((t, e) => (e.step === step && e.line.once ? t + e.cash : t), 0);
+			const parts = byCategory(lines, categoryOrder(lines.map((l) => l.category), rules)).flatMap((g) => {
 				const colour = step === "fixed" ? this.categoryColour(g.category) : undefined;
 				const units = byUnit(g.lines);
 				const named = units.filter((u) => u.unit).length;
 				return units.map((u) => ({ id: `${g.category}|${u.unit}`.toLowerCase(), label: named && (u.unit || units.length > 1) ? `${g.category} · ${u.unit || "other"}` : g.category || "No category", cents: u.lines.reduce((t, l) => t + l.cents, 0), sign, colour }));
 			});
+			// As on the lines below: one-offs stand apart.
+			return once ? [...parts, { id: `one-off ${step}`, label: "One-off", cents: once, sign }] : parts;
 		};
 		const whole = (effects: Effect[], step: Step, sign: 1 | -1): Part[] => {
 			const cents = effects.reduce((t, e) => (e.step === step ? t + e.cash : t), 0);
@@ -352,8 +356,11 @@ export class Cockpit {
 					return perLine(effects, "income", 1);
 				case "fixed":
 					return perCategory(effects, "fixed", 1);
-				case "free":
-					return [...whole(effects, "income", 1), ...(["fixed", "living", "later", "saving"] as Step[]).flatMap((s) => whole(effects, s, -1))];
+				case "free": {
+					const usual = effects.filter((e) => !e.line.once);
+					const { income, spent } = oneOffsOf(effects);
+					return [...whole(usual, "income", 1), { id: "one-off in", label: "One-off", cents: income, sign: 1 }, ...(["fixed", "living", "later", "saving"] as Step[]).flatMap((s) => whole(usual, s, -1)), { id: "one-off out", label: "One-off", cents: spent, sign: -1 }];
+				}
 				default:
 					return perLine(effects, total, 1);
 			}
@@ -380,13 +387,13 @@ export class Cockpit {
 		line(TOTAL_LABEL[total], sum(parts), before ? sum([...before.values()]) : null, TOTAL_SENSE[total], "is-total");
 	}
 
-	/** The amounts of a month, what is left after fixed costs first; what comes after it only when there is any. With `open` each opens its calculation. */
-	private flowCards(cards: HTMLElement, t: Flow, old: Flow | null, versus?: string, clickable = false): void {
+	/** The amounts of a month, what is left after fixed costs first; what comes after it only when there is any. With `clickable` each opens its calculation; `without` is the month without its one-offs. */
+	private flowCards(cards: HTMLElement, t: Flow, old: Flow | null, versus?: string, clickable = false, without?: Flow): void {
 		const card = (total: Total) =>
 			this.card(cards, TOTAL_LABEL[total], t[total], old ? t[total] - old[total] : null, TOTAL_SENSE[total], total === "afterFixed" ? versus : undefined, clickable ? { open: this.calculation === total, click: () => {
 				this.calculation = this.calculation === total ? null : total;
 				this.render();
-			} } : undefined);
+			} } : undefined, without && (total === "afterFixed" || total === "free") && without[total] !== t[total] ? `${this.plugin.money(without[total])} without one-offs` : undefined);
 		card("afterFixed");
 		card("income");
 		card("fixed");
@@ -1296,7 +1303,7 @@ export class Cockpit {
 			const was = before && whole ? effectsOf(earlier, rules) : null;
 			const versus = !before ? "" : !compared ? before.name : compared.month === month ? "the forecast" : atLabel(compared.month, this.plugin.locale);
 			const flow = flowOf(effects);
-			this.flowCards(cards, flow, was ? flowOf(was) : null, was ? `vs ${versus}` : undefined, true);
+			this.flowCards(cards, flow, was ? flowOf(was) : null, was ? `vs ${versus}` : undefined, true, oneOffsOf(effects).without);
 			if (this.calculation && (["afterFixed", "income", "fixed"].includes(this.calculation) || (hasMore(flow) && (this.calculation === "free" || flow[this.calculation])))) this.receipt(panel, this.calculation, effects, was, versus);
 		} else {
 			const t = balanceTotals(selected.lines);
@@ -1370,9 +1377,43 @@ export class Cockpit {
 		}
 		const all = [...own.map((l) => paidLines.get(l.key) ?? l), ...[...paidLines.values()].filter((l) => !own.some((o) => o.key === l.key))];
 		if (kind === "budget") {
-			for (const g of byCategory(all, categoryOrder(all.map((l) => l.category), rules))) {
+			const senseOf = (category: string): Sense => {
+				const role = roleOf(category, rules);
+				return role === "expense" ? "down" : role === "living" ? null : "up";
+			};
+			const once = all.filter((l) => l.once);
+			if (once.length) {
+				const { income, spent, net } = oneOffsOf(effectsOf(now, rules));
+				const group = lines.createDiv({ cls: "fm-group is-once" });
+				const top = group.createDiv({ cls: "fm-group-head" });
+				const name = top.createDiv({ cls: "fm-group-name" });
+				setIcon(name.createSpan({ cls: "fm-tag-icon", attr: { "aria-hidden": "true" } }), "zap");
+				name.createSpan({ text: "One-off" });
+				top.createDiv({ cls: "fm-group-sum", text: net ? this.plugin.delta(net) : this.plugin.money(0) });
+				// A one-off counts only in the first month of its forecast, so a month that carries on has no place for a new one.
+				if (at === selected.at) {
+					const add = top.createEl("button", { cls: "fm-icon-button", attr: { type: "button", "aria-label": "Add a one-off" } });
+					setIcon(add, "plus");
+					add.addEventListener("click", () => new LineModal(this.plugin.app, this.plugin, selected, null, { once: true }).open());
+				}
+				const ordered = byCategory(once, categoryOrder(once.map((l) => l.category), rules)).flatMap((g) => g.lines);
+				const sides = [
+					{ label: "Income", cents: income, lines: ordered.filter((l) => stepOf(l, rules) === "income") },
+					{ label: "Costs", cents: spent, lines: ordered.filter((l) => stepOf(l, rules) !== "income") },
+				].filter((side) => side.lines.length);
+				for (const side of sides) {
+					// The sum of the block is the one of a single side already, but not whether it comes in or goes out.
+					const sub = group.createDiv({ cls: "fm-unit-head" });
+					sub.createSpan({ cls: "fm-unit-name", text: side.label });
+					sub.createSpan({ cls: "fm-group-sum", text: this.plugin.money(side.cents) });
+					// Next to the month before every one-off is new; next to another forecast of the same month that says something.
+					for (const line of side.lines) this.lineRow(group, selected, line, old.get(line.key) ?? null, old.has(line.key) || (!!before && compared?.month === month), senseOf(line.category), at, sums.get(line.key), elsewhere.get(line.key), shares !== null);
+				}
+			}
+			const usual = all.filter((l) => !l.once);
+			for (const g of byCategory(usual, categoryOrder(usual.map((l) => l.category), rules))) {
 				const role = roleOf(g.category, rules);
-				groupEl(g.category || "No category", role === "income" || role === "expense" || ROLE_LABEL[role].toLowerCase() === g.category.toLowerCase() ? "" : ROLE_LABEL[role], sumOf(g.lines), { category: g.category }, g.lines, role === "expense" ? "down" : role === "living" ? null : "up", role === "income" || role === "living" ? undefined : this.categoryColour(g.category));
+				groupEl(g.category || "No category", role === "income" || role === "expense" || ROLE_LABEL[role].toLowerCase() === g.category.toLowerCase() ? "" : ROLE_LABEL[role], sumOf(g.lines), { category: g.category }, g.lines, senseOf(g.category), role === "income" || role === "living" ? undefined : this.categoryColour(g.category));
 			}
 		} else {
 			for (const type of ["asset", "debt"] as PositionType[]) {
@@ -1465,6 +1506,9 @@ export class Cockpit {
 		}
 		if (!said.includes(product.toLowerCase())) cell.createSpan({ cls: "fm-line-product", text: product });
 		lineTags(cell, line, this.plugin.locale, costs ? null : hasStopped(line, month) ? undefined : payment(line, (cents) => this.plugin.money(cents), this.plugin.locale));
+		// One-offs of every category stand together.
+		if (line.once && line.category) tag(cell, line.category);
+		if (line.once && line.unit) tag(cell, line.unit, "", "house");
 		if (skipped) tag(cell, "Not this month");
 		if (stepOf(line, this.plugin.settings.categories) === "reserve") tag(cell, "Not paid yet", "is-rhythm");
 	}

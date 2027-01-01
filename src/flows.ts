@@ -105,6 +105,14 @@ export function flowOf(effects: Effect[]): Flow {
 	};
 }
 
+/** The one-off lines of a month: what they bring in, what they cost the bank, and the month without them. */
+export function oneOffsOf(effects: Effect[]): { income: number; spent: number; net: number; without: Flow } {
+	const once = effects.filter((e) => e.line.once);
+	const income = once.reduce((t, e) => (e.step === "income" ? t + e.cash : t), 0);
+	const spent = once.reduce((t, e) => (e.step === "income" ? t : t + e.cash), 0);
+	return { income, spent, net: income - spent, without: flowOf(effects.filter((e) => !e.line.once)) };
+}
+
 /** Whether anything comes after the fixed costs; without it every later amount repeats `afterFixed`. */
 export function hasMore(flow: Flow): boolean {
 	return Boolean(flow.living || flow.later || flow.saving);

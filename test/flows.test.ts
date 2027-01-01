@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { budgetActual, resultFrom, resultOf, toBankMonth } from "../src/bank.ts";
-import { checkState, effectsOf, flowOf, labelGaps, monthFlow, needsSplit, sourceParts, yearFlow, yearSpan, yearsOf, type Flow } from "../src/flows.ts";
+import { linesBy } from "../src/covers.ts";
+import { checkState, effectsOf, flowOf, labelGaps, monthFlow, needsSplit, oneOffsOf, sourceParts, yearFlow, yearSpan, yearsOf, type Flow } from "../src/flows.ts";
 import { budgetTotals, byUnit, changesByMonth, comparedWith, compareRows, DEFAULT_CATEGORIES, forecastsOf, laterWith, linesFor, linesIn, linesOf, newTable, overMonths, parseLines, planLineChange, priorLines, repaymentOf, stepOf, toSnapshot, totalProperties, withMonth, writeLines, type Line, type Snapshot } from "../src/model.ts";
 
 const RULES = DEFAULT_CATEGORIES;
@@ -470,4 +471,22 @@ test("a split payment stays in the same total over any number of months", () => 
 	const loan = snap("2027-01", [line("salary", "Income", 300000), line("loan", "Housing", 90000, { every: "quarter", due: "2", leeway: "wealth", interest: 60000, repayment: 30000 })]);
 	const left = (months: number) => flowOf(effectsOf(overMonths(linesIn(loan, "2027-01"), months), RULES)).afterFixed;
 	assert.deepEqual([left(1), left(3), left(12)], [270000, 810000, 3240000]);
+});
+
+test("one-offs stand apart and the month without them adds up with them", () => {
+	const lines = [...HOUSEHOLD, line("bonus", "Income", 120000, { once: true }), line("lawyer", "Housing", 45000, { once: true }), line("party", "Living", 30000, { once: true }), line("boiler", "Housing", 90000, { sort: "Upkeep", paid: true, once: true }), line("roof", "Housing", 70000, { sort: "Depreciation", once: true })];
+	const effects = effectsOf(lines, RULES);
+	const all = flowOf(effects);
+	const { income, spent, net, without } = oneOffsOf(effects);
+	// The roof is not paid yet, so it does nothing to the bank.
+	assert.deepEqual([income, spent, net], [120000, 165000, -45000]);
+	assert.deepEqual([without.afterFixed, without.free], [378000, 248000]);
+	assert.equal(without.free + net, all.free);
+	assert.equal(oneOffsOf(effectsOf(HOUSEHOLD, RULES)).net, 0);
+});
+
+test("a one-off belongs to one month in both perspectives", () => {
+	const all = [snap("2027-01", [line("salary", "Income", 300000), line("bonus", "Income", 50000, { once: true }), line("bill", "Housing", 20000, { once: true, covers: "next month" })])];
+	const net = (perspective: "liquidity" | "costs") => ["2027-01", "2027-02", "2027-03"].map((m) => oneOffsOf(effectsOf(linesBy(perspective, all, m, all[0]), RULES)).net);
+	assert.deepEqual([net("liquidity"), net("costs")], [[30000, 0, 0], [50000, -20000, 0]]);
 });

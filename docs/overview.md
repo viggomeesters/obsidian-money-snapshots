@@ -46,6 +46,8 @@ Click **Left after fixed costs**, **Income** or **Fixed costs** for the calculat
 
 A line is short: who it is with, its type, the product and its labels. Everything else, such as the account and the note, is one click away. Lines that stopped are folded away at the end of their category.
 
+**One-offs**, such as a bonus, a refund or a single bill, stand together in a block above the categories: income first, then costs, with their category as a label. The sum of the block is what they do to the month. The first amount and *Free after everything* say what is left without them, and a mark in the year shows in which months they change that first amount. In the calculation they are a line of their own. Turn on *One-off* under *Edit* to put a line there.
+
 The **check box** in front of a line says whether it takes part in this month. Switched off, it stays in sight and counts again the month after.
 
 Amounts are plain text, so nothing changes by accident. To change one, choose **Edit** in the menu of the line (•••) and say **From** which month it is different; that starts as the month on screen.
