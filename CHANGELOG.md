@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.7.1] - 2027-01-01
+
+### Changed
+
+- The lines of a category are one list again, without headings per month, quarter or year: every amount is per month already. The label with what is really paid and when stays (#51).
+
 ## [0.7.0] - 2027-01-01
 
 ### Added

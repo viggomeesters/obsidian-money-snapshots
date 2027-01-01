@@ -671,22 +671,6 @@
 	font-weight: var(--font-bold);
 }
 
-.fm-rhythm-head {
-	display: flex;
-	justify-content: space-between;
-	gap: var(--size-4-3);
-	padding: var(--size-4-2) calc(32px + var(--size-4-6)) var(--size-4-1) var(--size-4-3);
-	border-top: var(--border-width) solid var(--background-modifier-border);
-	color: var(--text-muted);
-	font-size: var(--font-ui-small);
-	font-weight: var(--font-semibold);
-}
-
-.fm-rhythm-head .fm-group-sum {
-	font-size: inherit;
-	font-weight: inherit;
-}
-
 .fm-group-name {
 	display: flex;
 	align-items: center;

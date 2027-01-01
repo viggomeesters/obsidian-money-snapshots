@@ -7,7 +7,6 @@ import {
 	budgetFor,
 	budgetSeries,
 	byCategory,
-	byRhythm,
 	byUnit,
 	categoryOrder,
 	averaged,
@@ -1330,17 +1329,7 @@ export class Cockpit {
 					home.createSpan({ text: part.unit || "Other" });
 					sub.createSpan({ cls: "fm-group-sum", text: this.plugin.money(sumOf(part.lines)) });
 				}
-				const rhythms = kind === "budget" ? byRhythm(part.lines) : [{ label: "", lines: part.lines }];
-				// Only monthly lines need no heading.
-				const named = kind === "budget" && (rhythms.length > 1 || rhythms.some((r) => r.lines.some((l) => l.every || l.once)));
-				for (const r of rhythms) {
-					if (named) {
-						const head = group.createDiv({ cls: "fm-rhythm-head" });
-						head.createSpan({ text: r.label });
-						head.createSpan({ cls: "fm-group-sum", text: this.plugin.money(sumOf(r.lines)) });
-					}
-					for (const line of r.lines) this.lineRow(group, selected, line, old.get(line.key) ?? null, !!before, sense, at);
-				}
+				for (const line of part.lines) this.lineRow(group, selected, line, old.get(line.key) ?? null, !!before, sense, at);
 			}
 			if (ended.length) {
 				const shown = this.showStopped.has(label);
