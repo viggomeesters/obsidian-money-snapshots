@@ -47,8 +47,6 @@ export interface Share {
 	snapshot: Snapshot;
 	/** The month of the payment behind it when the line names other months, else null. */
 	paidIn: string | null;
-	/** True when the month has no such line itself. */
-	absent: boolean;
 	/** True when the line names other months. */
 	moved: boolean;
 }
@@ -108,7 +106,7 @@ export function sharesIn(snapshots: Snapshot[], month: string, shown: Snapshot |
 	for (const line of lines) {
 		const moved = month !== "" && isMoved(line);
 		const one = moved ? { ...line, cents: 0, payment: paymentOf(line) } : overMonths([line], 1)[0];
-		shares.set(line.key, { line: one, cost: costIn(one.cents, one), snapshot: own, paidIn: null, absent: false, moved });
+		shares.set(line.key, { line: one, cost: costIn(one.cents, one), snapshot: own, paidIn: null, moved });
 	}
 	if (!month) return [...shares.values()];
 
@@ -125,7 +123,9 @@ export function sharesIn(snapshots: Snapshot[], month: string, shown: Snapshot |
 		if (note === undefined) counts.set(m, (note = budgetFor(snapshots, m)));
 		return note;
 	};
-	const mine = new Map(lines.map((l) => [l.key, l]));
+	// A month without its own payment still has the line: that payment may be for another month.
+	const still = linesOf(own, month).filter((l) => !hasStopped(l, month));
+	const mine = new Map(still.map((l) => [l.key, l]));
 	const add = (share: Share, cents: number, line: Line) => {
 		share.line = { ...share.line, cents: share.line.cents + cents };
 		share.cost += costIn(cents, line);
@@ -143,7 +143,7 @@ export function sharesIn(snapshots: Snapshot[], month: string, shown: Snapshot |
 				const here = mine.get(line.key);
 				// Where a note starts to say so, the month before it already has its own payment.
 				if (here && !isMoved(here) && relative(line)) continue;
-				const share = shares.get(line.key) ?? { line: { ...line, cents: 0 }, cost: 0, snapshot: note, paidIn: null, absent: true, moved: true };
+				const share = shares.get(line.key) ?? { line: { ...line, cents: 0 }, cost: 0, snapshot: note, paidIn: null, moved: true };
 				shares.set(line.key, share);
 				// The line as it is paid, and that of the month itself when it is paid there too.
 				if (share.paidIn === null || paid === month) Object.assign(share, { line: { ...line, cents: share.line.cents, payment: paymentOf(line) }, snapshot: note, paidIn: paid });
@@ -151,17 +151,21 @@ export function sharesIn(snapshots: Snapshot[], month: string, shown: Snapshot |
 			}
 		}
 	// The other side of that start: the payment for this month is in a note that does not say so yet, or before the first note of all.
-	for (const line of lines) {
+	for (const line of still) {
 		const move = isMoved(line) && !line.once ? relative(line) : undefined;
-		const share = shares.get(line.key);
-		if (!move || !share) continue;
+		if (!move) continue;
 		for (let by = move[0]; by <= move[1]; by++) {
 			const paid = shiftMonth(month, -by);
 			const note = noteIn(paid);
 			const source = note && paymentsIn(note, paid).find((p) => p.line.key === line.key)?.line;
 			if (note && (!source || isMoved(source))) continue;
 			const payment = { ...line, cents: paymentOf(line) };
-			add(share, partsOf(line.covers ?? "", paid, paidIn(payment, paid)).get(month) ?? 0, payment);
+			const cents = partsOf(line.covers ?? "", paid, paidIn(payment, paid)).get(month);
+			if (!cents) continue;
+			const share = shares.get(line.key) ?? { line: { ...payment, cents: 0, payment: payment.cents }, cost: 0, snapshot: own, paidIn: null, moved: true };
+			shares.set(line.key, share);
+			share.paidIn ??= month;
+			add(share, cents, payment);
 		}
 	}
 	for (const share of shares.values()) {

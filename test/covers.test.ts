@@ -130,7 +130,7 @@ test("the split is that of the payment itself, also next to a month of nothing",
 	const all = [snap("2027-01", [mortgage(0, 0)]), snap("2027-02", [mortgage(100000, 10000)])];
 	assert.equal(monthFlow(all, "2027-01", DEFAULT_CATEGORIES)?.costs, 10000);
 	const share = sharesIn(all, "2027-01")[0];
-	assert.deepEqual([share.line.cents, share.paidIn, share.snapshot.at, share.absent], [100000, "2027-02", "2027-02", false]);
+	assert.deepEqual([share.line.cents, share.paidIn, share.snapshot.at], [100000, "2027-02", "2027-02"]);
 });
 
 test("a scenario shows in its month what it would be as the forecast, and is changed in itself", () => {
@@ -167,4 +167,20 @@ test("a cost that is paid a month later is switched off where it is paid, and ba
 	const skipped = snap("2027-02", [withMonth(rent, "2027-03", false)], { status: "scenario", path: "s.md" });
 	assert.equal(sharesIn(all, "2027-02", skipped)[0].line.cents, 0);
 	assert.equal(paymentFor(all, "2027-02", { ...rent, covers: "previous quarter" }, all[0]), null);
+});
+
+test("switching one month leaves the months next to it alone", () => {
+	const at = (all: Snapshot[]) => costs(all, "rent", MONTHS.slice(0, 5));
+	const off = (covers: string, paid: string) => [snap("2027-01", [withMonth(line("rent", "Housing", 90000, { covers }), paid, false)])];
+	assert.deepEqual(at(off("previous month", "2027-03")), [90000, 0, 90000, 90000, 90000]);
+	assert.deepEqual(at(off("next month", "2027-01")), [90000, 0, 90000, 90000, 90000]);
+	assert.deepEqual(at(off("next month", "2027-02")), [90000, 90000, 0, 90000, 90000]);
+	// March can be switched as well, though its own payment, for February, is off.
+	const march = off("previous month", "2027-03");
+	assert.equal(paymentFor(march, "2027-03", march[0].lines[0], march[0])?.month, "2027-04");
+	// Around a note that starts or stops to say what a payment is for.
+	const plain = line("rent", "Housing", 90000);
+	const moved = line("rent", "Housing", 90000, { covers: "previous month" });
+	assert.deepEqual(at([snap("2027-01", [withMonth(plain, "2027-02", false)]), snap("2027-03", [moved])]), [90000, 0, 90000, 90000, 90000]);
+	assert.deepEqual(at([snap("2027-01", [withMonth(moved, "2027-02", false)]), snap("2027-03", [plain])]), [0, 90000, 90000, 90000, 90000]);
 });

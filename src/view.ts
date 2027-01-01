@@ -1354,16 +1354,18 @@ export class Cockpit {
 		const own = linesOf(selected, at);
 		// A line for other months stands here as it is paid, perhaps only on the forecast of another month.
 		const paidLines = new Map<string, Line>();
-		for (const { line, snapshot, paidIn, absent } of shares ?? [])
+		for (const { line, snapshot, paidIn } of shares ?? [])
 			if (paidIn) {
-				elsewhere.set(line.key, { snapshot, paidIn, off: false, check: absent ? null : paymentFor(snapshots, at, line, selected) });
+				elsewhere.set(line.key, { snapshot, paidIn, off: false, check: own.some((l) => l.key === line.key) ? paymentFor(snapshots, at, line, selected) : null });
 				paidLines.set(line.key, line);
 			}
 		// Switched off it stays in sight, struck through.
 		for (const line of shares ? own : []) {
 			const payment = elsewhere.has(line.key) ? null : paymentFor(snapshots, at, line, selected);
-			if (!payment || takesPart(payment.line, payment.month)) continue;
-			elsewhere.set(line.key, { snapshot: payment.snapshot, paidIn: payment.month, off: true, check: payment });
+			if (!payment || !payment.line.cents) continue;
+			// In a scenario it may be the forecast that switches the payment off.
+			const here = !takesPart(payment.line, payment.month);
+			elsewhere.set(line.key, { snapshot: payment.snapshot, paidIn: payment.month, off: true, check: here ? payment : null });
 			paidLines.set(line.key, payment.line);
 		}
 		const all = [...own.map((l) => paidLines.get(l.key) ?? l), ...[...paidLines.values()].filter((l) => !own.some((o) => o.key === l.key))];
@@ -1412,7 +1414,7 @@ export class Cockpit {
 			check.addEventListener("change", () => {
 				if (target) return void this.plugin.editLines(target.snapshot.path, (lines) => lines.map((l) => (l.key === line.key ? withMonth(l, target.month, check.checked) : l)));
 				check.checked = on;
-				new Notice("This payment is not for one month only. Switch it off under Liquidity, in the month it is paid.");
+				new Notice("Switch this line under Liquidity, in the month it is paid.");
 			});
 		}
 		// The line as it is by then: it may have been changed since this row was drawn.
