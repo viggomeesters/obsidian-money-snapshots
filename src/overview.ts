@@ -3,7 +3,7 @@ import { CHECK_MONTHS, checkState, hasMore, labelGaps, monthFlow, needsLeeway, n
 import { LineModal } from "./modals.ts";
 import { atLabel, balanceTotals, byCategory, byUnit, categoryOrder, currentOf, dateKey, hasStopped, lineTitle, perMonth, takesPart, isMonth, isLoan, isSplit, LEEWAY_LABEL, repaymentOf, splitFits, shiftMonth, timeline, wearOf, type Kind, type Line, type PositionType, type Snapshot, type Step } from "./model.ts";
 import { HistoryModal } from "./history-modal.ts";
-import { leewayTag, rhythm } from "./labels.ts";
+import { coversLabel, leewayTag, rhythm } from "./labels.ts";
 import { yearBar } from "./year.ts";
 import type MoneySnapshots from "./main.ts";
 
@@ -342,7 +342,7 @@ export class Overview {
 			this.stepRow(list, "fixed", flow.fixed, "−");
 			this.totalRow(list, "Left after fixed costs", flow.afterFixed, true);
 			// Only what the month has: without living and savings it ends after the fixed costs.
-			const has = (step: Step) => flow.effects.some((e) => e.step === step);
+			const has = (step: Step) => flow.effects.some((e) => e.step === step && !e.elsewhere);
 			if (has("living")) this.stepRow(list, "living", flow.living, "−", "your target for the month");
 			if (has("living") && (has("later") || has("saving"))) this.totalRow(list, "Left after living", flow.afterLiving);
 			if (has("later")) this.stepRow(list, "later", flow.later, "−");
@@ -369,7 +369,7 @@ export class Overview {
 		const rows: [string, number][] = [["Costs", flow.costs]];
 		if (flow.costReserve) rows.push(["Upkeep and depreciation, not paid", -flow.costReserve]);
 		if (used) rows.push(["Paid for upkeep and purchases", used]);
-		if (flow.spread) rows.push(["Quarterly and yearly payments, spread over their months", -flow.spread]);
+		if (flow.spread) rows.push(["Paid in another month than it is for", -flow.spread]);
 		rows.push(["Repayment of mortgage and loans", flow.repayment], ["Savings and investing", flow.saving]);
 		return rows;
 	}
@@ -408,7 +408,7 @@ export class Overview {
 
 	/** What is still missing on the lines of the month, in one sentence each. */
 	private gaps(el: HTMLElement, flow: MonthFlow): void {
-		const gaps = labelGaps(flow.effects.map((e) => e.line), this.rules, this.today);
+		const gaps = labelGaps(flow.effects.filter((e) => !e.elsewhere).map((e) => e.line), this.rules, this.today);
 		const items = [
 			[gaps.leeway, "without leeway label"],
 			[gaps.source, "without source"],
@@ -426,7 +426,7 @@ export class Overview {
 	private group(el: HTMLElement, lens: "liquidity" | "costs", flow: MonthFlow, step: Step): void {
 		const amount = (e: Effect) => (lens === "costs" ? e.cost : e.cash);
 		// Under costs a payment from what was set aside, or a pure repayment, is no cost and has no place.
-		const effects = flow.effects.filter((e) => e.step === step && (lens === "liquidity" || e.cost !== 0 || e.line.cents === 0));
+		const effects = flow.effects.filter((e) => e.step === step && (lens === "liquidity" ? !e.elsewhere : e.cost !== 0 || e.line.cents === 0));
 		const byLine = new Map(effects.map((e) => [e.line, e]));
 		const groups = byCategory(effects.map((e) => e.line), categoryOrder(effects.map((e) => e.line.category), this.rules)).map((g) => ({ ...g, cents: g.lines.reduce((t, l) => t + amount(byLine.get(l) as Effect), 0) }));
 		const { category, line: key } = this.nav;
@@ -444,7 +444,9 @@ export class Overview {
 			this.head(el, found ? lineTitle(found) : "No longer here", month);
 			if (!found) return this.nothing(el, flow.snapshot.lines.some((l) => l.key === key && hasStopped(l, flow.month)) ? "This line has stopped and no longer counts in this month." : flow.snapshot.lines.some((l) => l.key === key && !takesPart(l, flow.month)) ? "This line takes no part in this month." : flow.snapshot.lines.some((l) => l.key === key) ? `This one-off line counts only in ${atLabel(flow.snapshot.at, this.plugin.locale)}.` : "This line is no longer in the snapshot.");
 			// The line as the note has it: in a month it holds only what it pays then.
-			return this.detail(el, flow.snapshot, flow.snapshot.lines.find((l) => l.key === key) ?? found, byLine.get(found) ?? null);
+			const effect = byLine.get(found) ?? null;
+			const from = effect?.elsewhere?.snapshot ?? flow.snapshot;
+			return this.detail(el, from, from.lines.find((l) => l.key === key) ?? found, effect);
 		}
 		this.head(el, category || "No category", `${this.money(group?.cents ?? 0)} · ${month}`);
 		if (!group) return this.nothing(el, `Nothing here in ${month}.`);
@@ -525,6 +527,7 @@ export class Overview {
 			fact("Counts in", this.countsIn(line, effect));
 			fact("Repeats", line.once ? `One-off, only in ${atLabel(snapshot.at, this.plugin.locale)}` : line.stopped ? `${rhythm(line, this.plugin.locale)}, stopped from ${atLabel(line.stopped, this.plugin.locale)}` : rhythm(line, this.plugin.locale));
 			if (line.every && !line.once) fact("Per month", this.money(perMonth(line)));
+			if (line.covers) fact("Paid for", coversLabel(line.covers, this.plugin.locale));
 			if (line.skipped) fact("Not in", line.skipped.split(", ").map((m) => atLabel(m, this.plugin.locale)).join(", "));
 		} else {
 			fact("Group", line.category);
@@ -540,7 +543,7 @@ export class Overview {
 			button.addEventListener("click", run);
 		};
 		if (effect) action("History", "history", () => new HistoryModal(this.app, this.plugin, snapshot, line, true, this.nav.month ?? "").open());
-		action("Edit", "pencil", () => new LineModal(this.app, this.plugin, snapshot, line, {}, this.nav.month ?? "").open());
+		action("Edit", "pencil", () => new LineModal(this.app, this.plugin, snapshot, line, {}, effect?.elsewhere?.paidIn ?? this.nav.month ?? "").open());
 		if (line.checked !== this.today) action("Checked today", "check", () => void this.plugin.editLines(snapshot.path, (lines) => lines.map((l) => (l.key === line.key ? { ...l, checked: this.today } : l)), `${line.label}: checked today`));
 		action("Open note", "file-text", () => void this.plugin.openNote(snapshot.path));
 	}

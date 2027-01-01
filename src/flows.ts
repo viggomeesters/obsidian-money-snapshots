@@ -1,6 +1,7 @@
 // Three ways to look at the same budget lines, free of Obsidian: liquidity
 // (what leaves the bank), costs (what the month really costs) and wealth (what
 // repayment and deposits add to it), per month and per year. Whole cents.
+import { sharesIn } from "./covers.ts";
 import { budgetFor, linesIn, isLoan, isSplit, paymentOf, perMonth, repaymentOf, roleOf, stepOf, timeline, wearOf, type CategoryRule, type Line, type Snapshot, type Step } from "./model.ts";
 
 /** What one line does in a month. For anything but income: `cash = cost + wealth - reserve`. */
@@ -14,8 +15,10 @@ export interface Effect {
 	wealth: number;
 	/** Cost without money leaving the bank yet; negative when a payment uses what was set aside before. */
 	reserve: number;
-	/** Part of `reserve`: a payment per quarter or year, whose cost is spread over its months. */
+	/** Part of `reserve`: what is paid in another month than the one it is for. */
 	spread: number;
+	/** Set when the month itself has no such line: the snapshot that holds it and the month it is paid in. */
+	elsewhere?: { snapshot: Snapshot; paidIn: string };
 }
 
 /**
@@ -66,7 +69,7 @@ export interface Flow {
 	repayment: number;
 	/** Cost that did not leave the bank, minus payments from what was set aside. */
 	reserve: number;
-	/** The part of `reserve` from payments per quarter or year. */
+	/** The part of `reserve` from payments in another month than the one they are for. */
 	spread: number;
 	/** `free` + repayment + savings: what the month adds to what you own minus what you owe, before wear. */
 	toWealth: number;
@@ -114,11 +117,42 @@ export interface MonthFlow extends Flow {
 	effects: Effect[];
 }
 
+/** The effects of a month with the cost of every payment in the months it is for; the bank pays it when it does. */
+function moved(effects: Effect[], snapshots: Snapshot[], month: string, rules: CategoryRule[]): Effect[] {
+	const shares = sharesIn(snapshots, month).filter((s) => s.moved);
+	if (!shares.length) return effects;
+	// The cost is what is not repaid, as with any payment.
+	const costOf = (line: Line) => {
+		const payment = paymentOf(line);
+		return payment ? Math.round((line.cents * (payment - repaymentOf(line))) / payment) : 0;
+	};
+	const byKey = new Map(shares.map((s) => [s.line.key, s]));
+	const fits = (step: Step) => step === "fixed" || step === "living" || step === "later";
+	const here = effects.map((e) => {
+		const share = byKey.get(e.line.key);
+		byKey.delete(e.line.key);
+		// A payment from what was set aside is no cost in any month.
+		if (!share || !fits(e.step) || (e.reserve === -e.cash && e.cash && !e.spread)) return e;
+		const cost = costOf(share.line);
+		const spread = cost + e.wealth - e.cash;
+		return { ...e, cost, reserve: spread, spread };
+	});
+	for (const { line, snapshot, paidIn } of byKey.values()) {
+		const step = stepOf(line, rules);
+		if (!paidIn || !fits(step)) continue;
+		const wear = wearOf(line);
+		if (wear && effects.some((e) => e.step === "reserve" && wearOf(e.line) === wear)) continue;
+		const cost = costOf(line);
+		here.push({ line: { ...line, cents: 0 }, step, cash: 0, cost, wealth: 0, reserve: cost, spread: cost, elsewhere: { snapshot, paidIn } });
+	}
+	return here;
+}
+
 /** One month, from the snapshot that counts in it; null when none does. */
 export function monthFlow(snapshots: Snapshot[], month: string, rules: CategoryRule[]): MonthFlow | null {
 	const snapshot = budgetFor(snapshots, month);
 	if (!snapshot) return null;
-	const effects = effectsOf(linesIn(snapshot, month), rules);
+	const effects = moved(effectsOf(linesIn(snapshot, month), rules), snapshots, month, rules);
 	return { month, snapshot, effects, ...flowOf(effects) };
 }
 

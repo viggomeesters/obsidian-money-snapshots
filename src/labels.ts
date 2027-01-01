@@ -24,6 +24,14 @@ export function rhythm(line: Line, locale?: string): string {
 	return `${EVERY_LABEL[line.every]} · ${months.join(", ") || "spread"}`;
 }
 
+/** What a payment is for when that is not the month it is paid in. */
+export function coversLabel(covers: string, locale?: string): string {
+	const fixed: Record<string, string> = { "previous month": "Paid a month later", "next month": "Paid a month ahead", "previous quarter": "Paid after the quarter", year: "For the whole year" };
+	if (fixed[covers]) return fixed[covers];
+	const [from, to = from] = covers.split(" to ").map((m) => m.slice(0, 7));
+	return from === to ? `For ${shortMonth(from, true, locale)}` : `For ${shortMonth(from, true, locale)} – ${shortMonth(to, true, locale)}`;
+}
+
 /** What is paid at a time and in which months, such as `€240.00 in Mar`. */
 export function payment(line: Line, money: (cents: number) => string, locale?: string): string {
 	const months = dueMonths(line).map((m) => shortMonth(`2000-${String(m).padStart(2, "0")}`, false, locale));
@@ -36,5 +44,6 @@ export function lineTags(parent: HTMLElement, line: Line, locale?: string, paid?
 	if (line.leeway && line.leeway !== "fixed") leewayTag(parent, line.leeway);
 	if (line.every && !line.once) tag(parent, paid ?? rhythm(line, locale), "is-rhythm", "calendar-sync");
 	if (line.once) tag(parent, "One-off", "is-rhythm", "zap");
+	if (line.covers) tag(parent, coversLabel(line.covers, locale), "is-rhythm", "calendar-range");
 	if (line.stopped) tag(parent, `Stops ${atLabel(line.stopped, locale)}`, "is-stopped", "circle-stop");
 }

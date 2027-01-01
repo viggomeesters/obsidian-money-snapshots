@@ -729,6 +729,14 @@
 	margin: 0;
 }
 
+.fm-no-check {
+	width: var(--checkbox-size);
+}
+
+.fm-line-row.is-not-due .fm-amount {
+	color: var(--text-faint);
+}
+
 .fm-line-row.is-off .fm-line-name,
 .fm-line-row.is-off .fm-amount {
 	color: var(--text-faint);
@@ -1657,6 +1665,56 @@ textarea.fm-setting-area {
 	font-size: 1.6em;
 	font-weight: var(--font-extrabold);
 	letter-spacing: -0.03em;
+}
+
+/* The two ways to look at a month */
+
+.fm-perspectives {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--size-4-2);
+}
+
+.fm-cockpit button.fm-perspective {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: center;
+	justify-content: start;
+	column-gap: var(--size-4-3);
+	height: auto;
+	padding: var(--size-4-2) var(--size-4-4);
+	border: 1.5px solid var(--background-modifier-border-hover);
+	border-radius: var(--fm-radius);
+	background: var(--background-secondary);
+	box-shadow: none;
+	color: var(--text-muted);
+	text-align: left;
+	white-space: normal;
+	cursor: pointer;
+}
+
+.fm-cockpit button.fm-perspective:hover {
+	background: var(--background-modifier-hover);
+}
+
+.fm-cockpit button.fm-perspective.is-active {
+	border-color: var(--interactive-accent);
+	background: var(--background-modifier-active-hover);
+	color: var(--text-normal);
+}
+
+.fm-perspective-icon {
+	display: flex;
+	grid-row: span 2;
+}
+
+.fm-perspective-name {
+	font-weight: var(--font-bold);
+}
+
+.fm-perspective-sub {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
 }
 
 .fm-variants {
