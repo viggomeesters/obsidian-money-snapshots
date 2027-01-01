@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { linesBy, partsOf, sharesIn } from "../src/covers.ts";
 import { monthFlow } from "../src/flows.ts";
-import { DEFAULT_CATEGORIES, parseCovers, parseLines, planLineChange, writeLines, type Line, type Snapshot } from "../src/model.ts";
+import { DEFAULT_CATEGORIES, linesFor, parseCovers, parseLines, planLineChange, writeLines, type Line, type Snapshot } from "../src/model.ts";
 
 const line = (key: string, category: string, cents: number, extra: Partial<Line> = {}): Line => ({ key, label: key, category, type: "asset", owner: "", cents, note: "", cells: [], ...extra });
 const snap = (at: string, lines: Line[], extra: Partial<Snapshot> = {}): Snapshot => ({ path: `${at}.md`, kind: "budget", name: at, at, status: "projection", partial: false, lines, problems: [], ...extra });
@@ -131,4 +131,24 @@ test("the split is that of the payment itself, also next to a month of nothing",
 	assert.equal(monthFlow(all, "2027-01", DEFAULT_CATEGORIES)?.costs, 10000);
 	const share = sharesIn(all, "2027-01")[0];
 	assert.deepEqual([share.line.cents, share.paidIn, share.snapshot.at, share.absent], [100000, "2027-02", "2027-02", false]);
+});
+
+test("a scenario shows in its month what it would be as the forecast, and is changed in itself", () => {
+	const all = [
+		snap("2027-01", [
+			line("rent", "Housing", 90000, { covers: "previous month" }),
+			line("refund", "Income", 12000, { covers: "year" }),
+			line("tax", "Housing", 120000, { every: "year", due: "2", covers: "year" }),
+			line("start", "Housing", 60000, { once: true, covers: "2027-01 to 2027-06" }),
+			line("old", "Income", 3000, { covers: "year", stopped: "2027-05" }),
+		]),
+	];
+	const copy = linesFor(all[0], "2027-06");
+	const edits: ((l: Line) => Line)[] = [(l) => l, (l) => (l.key === "refund" ? { ...l, cents: 13200 } : l), (l) => (l.key === "tax" ? { ...l, cents: 150000 } : l), (l) => ({ ...l, leeway: "cancellable" })];
+	const amounts = (list: Snapshot[], shown: Snapshot | null) => Object.fromEntries(sharesIn(list, "2027-06", shown).map((s) => [s.line.key, s.line.cents]));
+	for (const edit of edits) {
+		const scenario = snap("2027-06", copy.map(edit), { status: "scenario", path: "s.md" });
+		assert.deepEqual(amounts(all, scenario), amounts([...all, { ...scenario, status: "projection" }], null));
+		for (const s of sharesIn(all, "2027-06", scenario)) if (copy.some((l) => l.key === s.line.key)) assert.equal(s.snapshot.path, "s.md");
+	}
 });

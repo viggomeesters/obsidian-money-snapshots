@@ -1,5 +1,5 @@
 import { setIcon } from "obsidian";
-import { atLabel, dueMonths, EVERY_LABEL, LEEWAY_LABEL, shortMonth, type Leeway, type Line, paymentOf } from "./model.ts";
+import { atLabel, dueMonths, EVERY_LABEL, LEEWAY_LABEL, paymentOf, shortMonth, type Leeway, type Line } from "./model.ts";
 
 const LEEWAY_ICON: Record<Leeway, string> = { fixed: "lock", cancellable: "scissors", target: "target", deferrable: "hourglass", wealth: "trending-up" };
 

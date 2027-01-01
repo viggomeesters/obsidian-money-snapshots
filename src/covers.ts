@@ -1,6 +1,6 @@
 // Which months a payment is for, free of Obsidian. The bank pays a line in one
 // month (`linesIn`); what it is for may be the month before, a quarter, a year.
-import { budgetFor, dueMonths, isDate, isMonth, linesIn, linesOf, nextMonth, overMonths, paidIn, paymentOf, repaymentOf, shiftMonth, type Line, type Snapshot } from "./model.ts";
+import { budgetFor, dueMonths, isDate, isMonth, linesFor, linesIn, linesOf, nextMonth, overMonths, paidIn, paymentOf, repaymentOf, shiftMonth, type Line, type Snapshot } from "./model.ts";
 
 /** How the month screen looks at the same lines: when the bank pays them, or the month they are for. */
 export type Perspective = "liquidity" | "costs";
@@ -76,13 +76,16 @@ function asIf(shown: Snapshot, base: Snapshot | null, month: string): (note: Sna
 	const was = new Map(base.lines.map((l) => [l.key, l]));
 	const is = new Map(shown.lines.map((l) => [l.key, l]));
 	const same = (a: Line, b: Line) => WHAT.every((f) => String(a[f] ?? "") === String(b[f] ?? ""));
+	// A one-off or a line that has stopped is never in a copy, so without it nothing was left out.
+	const copied = new Set(linesFor(base, shown.at).map((l) => l.key));
 	const differs = (key: string) => {
 		const [a, b] = [was.get(key), is.get(key)];
-		return !a || !b ? a !== b : !same(a, b);
+		return a && b ? !same(a, b) : a ? copied.has(key) : b !== undefined;
 	};
 	const changed = linesOf(shown, "").filter((l) => differs(l.key));
 	return (note, paid) => [
-		...plan(note, paid).filter(({ line }) => !differs(line.key) || (line.once && !was.has(line.key))),
+		// What was paid before the scenario starts stays paid.
+		...plan(note, paid).filter(({ line }) => !differs(line.key) || (paid < month && !relative(line))),
 		...linesIn({ ...shown, lines: changed }, paid)
 			.filter((l) => paid > month || (relative(l) && note.lines.some((x) => x.key === l.key)))
 			.map((line) => ({ line, note: shown })),
@@ -162,6 +165,8 @@ export function sharesIn(snapshots: Snapshot[], month: string, shown: Snapshot |
 		}
 	}
 	for (const share of shares.values()) {
+		// A scenario is changed in the scenario, never in the forecast it was copied from.
+		if (own.path !== base?.path && share.paidIn && own.lines.some((l) => l.key === share.line.key)) Object.assign(share, { snapshot: own, paidIn: month });
 		share.line.cents = Math.round(share.line.cents);
 		share.cost = Math.round(share.cost);
 	}
