@@ -34,6 +34,13 @@
 	font-size: var(--font-ui-small);
 }
 
+/* Room for the bar that floats over the bottom of a phone; Obsidian says how much, also when that is none. */
+.fm-cockpit::after {
+	content: "";
+	display: block;
+	height: var(--view-bottom-spacing, 0);
+}
+
 /* Header */
 
 .fm-header {
@@ -1633,7 +1640,7 @@ textarea.fm-setting-area {
 	display: flex;
 	flex-direction: column;
 	align-items: flex-start;
-	justify-content: center;
+	justify-content: flex-start;
 	gap: var(--size-2-1);
 	min-width: 0;
 	height: auto;
@@ -2105,4 +2112,113 @@ textarea.fm-setting-area {
 	.fm-ledger-delta {
 		display: none;
 	}
+}
+
+/* The comparison with the forecast: on a phone the actual and the difference, the forecast under the actual. */
+.fm-narrow {
+	display: none;
+}
+
+@container fm-cockpit (max-width: 560px) {
+	.fm-budget-actual .fm-wide {
+		display: none;
+	}
+
+	.fm-budget-actual .fm-narrow {
+		display: block;
+		font-weight: var(--font-normal);
+	}
+
+	.fm-budget-actual tbody th {
+		white-space: normal;
+	}
+
+	.fm-budget-actual .fm-count {
+		display: none;
+	}
+
+	.fm-table.fm-budget-actual th,
+	.fm-table.fm-budget-actual td {
+		padding-inline: var(--size-4-1);
+	}
+
+	/* One row: the words of the button are for a screen reader only. */
+	.fm-body .fm-what-if {
+		flex-wrap: nowrap;
+	}
+
+	.fm-what-if .fm-what-if-sum .fm-muted {
+		display: none;
+	}
+
+	.fm-what-if button.fm-chip span:last-child {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+}
+
+.fm-verdict {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--size-4-1) var(--size-4-3);
+	font-size: var(--font-ui-medium);
+	font-weight: var(--font-semibold);
+}
+
+.fm-verdict .fm-muted {
+	font-weight: var(--font-normal);
+}
+
+.fm-month-short {
+	font-size: var(--font-ui-smaller);
+	line-height: 1.2;
+	text-align: left;
+	white-space: normal;
+}
+
+/* A scenario stays named while its lines scroll by. */
+.fm-what-if {
+	position: sticky;
+	bottom: var(--view-bottom-spacing, 0);
+	z-index: 1;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2) var(--size-4-3);
+	padding: var(--size-4-2) var(--size-4-3);
+	margin-bottom: var(--size-4-2);
+	border: 1.5px solid var(--interactive-accent);
+	border-radius: var(--fm-radius);
+	background: var(--background-primary);
+}
+
+.fm-what-if-words,
+.fm-what-if-sum {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--size-2-1) var(--size-4-2);
+	min-width: 0;
+}
+
+.fm-what-if-name {
+	font-weight: var(--font-semibold);
+}
+
+.fm-what-if-sum {
+	font-variant-numeric: tabular-nums;
+}
+
+/* A long form scrolls behind its button. */
+.modal.fm-modal .modal-content .setting-item.fm-save:last-child {
+	position: sticky;
+	bottom: calc(var(--size-4-4) * -1);
+	z-index: 1;
+	padding-block: var(--size-4-3);
+	background: var(--modal-background, var(--background-primary));
 }

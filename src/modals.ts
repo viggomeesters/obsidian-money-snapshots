@@ -1,5 +1,5 @@
 import { Modal, Notice, Setting, type App } from "obsidian";
-import { atLabel, changesByMonth, cleanCell, dateKey, isDate, isMonth, KIND_INFO, EVERIES, EVERY_LABEL, parseDue, parseEvery, type Every, LEEWAY_LABEL, LEEWAYS, linesFor, newKey, nextMonth, parseAmount, parseCovers, parseLeeway, parseMonth, parseStatus, storeAmount, type Kind, type Leeway, type Line, type PositionType, type Snapshot, type Status, unusedName } from "./model.ts";
+import { atLabel, budgetFor, changesByMonth, cleanCell, dateKey, isDate, isMonth, KIND_INFO, EVERIES, EVERY_LABEL, parseDue, parseEvery, type Every, LEEWAY_LABEL, LEEWAYS, linesFor, newKey, nextMonth, parseAmount, parseCovers, parseLeeway, parseMonth, parseStatus, storeAmount, type Kind, type Leeway, type Line, type PositionType, type Snapshot, type Status, unusedName } from "./model.ts";
 import type MoneySnapshots from "./main.ts";
 
 function onEnter(input: HTMLInputElement, run: () => void): void {
@@ -113,11 +113,10 @@ export class NewSnapshotModal extends Modal {
 			.setDesc(budget ? "It misses part of the month, such as the income. It then stays out of the chart per month." : "It misses positions, such as the home or a debt. It then feeds the trend per position, not your net worth over time.")
 			.addToggle((toggle) => toggle.setValue(this.partial).onChange((value) => (this.partial = value)));
 		if (!this.edit && this.from) {
-			const from = this.from;
-			this.copySetting = new Setting(contentEl).setName(`Start with the lines of ${from.name}`).addToggle((toggle) => toggle.setValue(this.copy).onChange((value) => (this.copy = value)));
+			this.copySetting = new Setting(contentEl).addToggle((toggle) => toggle.setValue(this.copy).onChange((value) => (this.copy = value)));
 			this.describeCopy();
 		}
-		new Setting(contentEl).addButton((button) =>
+		new Setting(contentEl).setClass("fm-save").addButton((button) =>
 			button
 				.setButtonText(this.edit ? "Save" : "Create")
 				.setCta()
@@ -130,7 +129,11 @@ export class NewSnapshotModal extends Modal {
 		if (!this.from || !this.copySetting) return;
 		const lines = linesFor(this.from, this.at).length;
 		const left = this.from.lines.length - lines;
-		this.copySetting.setDesc(`${lines} ${lines === 1 ? "line" : "lines"}. You then change only what differs.${left ? ` ${left} one-off or stopped ${left === 1 ? "line stays" : "lines stay"} behind.` : ""}`);
+		// The month on screen does not say which snapshot it carries on from, so the name alone means little.
+		const counts = this.kind === "budget" && isMonth(this.at) && budgetFor(this.plugin.snapshots("budget"), this.at)?.path === this.from.path;
+		this.copySetting.setName(counts ? `Start with the forecast of ${atLabel(this.at, this.plugin.locale)}` : `Start with the lines of ${this.from.name}`);
+		const carried = counts && this.from.at !== this.at ? `${this.from.name}, from ${atLabel(this.from.at, this.plugin.locale)}. ` : "";
+		this.copySetting.setDesc(`${carried}${lines} ${lines === 1 ? "line" : "lines"}. You then change only what differs.${left ? ` ${left} one-off or stopped ${left === 1 ? "line stays" : "lines stay"} behind.` : ""}`);
 	}
 
 	private async submit(): Promise<void> {
@@ -307,7 +310,7 @@ export class LineModal extends Modal {
 			onEnter(text.inputEl, submit);
 		});
 		this.labels(contentEl, kind, submit);
-		new Setting(contentEl).addButton((button) =>
+		new Setting(contentEl).setClass("fm-save").addButton((button) =>
 			button
 				.setButtonText(this.line ? "Save" : "Add")
 				.setCta()

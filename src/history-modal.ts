@@ -91,7 +91,12 @@ export class HistoryModal extends Modal {
 		if (line.leeway) leewayTag(tags, line.leeway);
 		if (line.stopped) tag(tags, `Stops ${atLabel(line.stopped, plugin.locale)}`, "is-stopped", "circle-stop");
 		if (line.checked) tag(tags, `Checked ${atLabel(line.checked, plugin.locale)}`, "is-wealth", "check");
-		if (line.note) el.createDiv({ cls: "fm-history-note", text: line.note });
+		if (line.note) {
+			// Written by hand once: it does not follow the amount.
+			const note = el.createDiv({ cls: "fm-history-note" });
+			note.createSpan({ cls: "fm-muted", text: "Your note: " });
+			note.appendText(line.note);
+		}
 		if (line.origin) {
 			const source = el.createDiv({ cls: "fm-history-source" });
 			setIcon(source.createSpan({ cls: "fm-tag-icon" }), "link");

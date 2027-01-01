@@ -43,7 +43,7 @@ The invented household is dated around 1 January 2027; tell testers that is toda
 
 ## Deliberate choices
 
-- Three views on a month (Liquidity, Costs, Basic) with Costs as the default, and the overview in Liquidity: `docs/overview.md`.
+- Three views on a month (Cash flow, Costs, Usual month) with Costs as the default, and the overview in Cash flow: `docs/overview.md`.
 - Every screen has the same header, and monthly is not labelled: only what differs gets a label.
 - Amounts are changed in a form, not in text boxes in the list.
 

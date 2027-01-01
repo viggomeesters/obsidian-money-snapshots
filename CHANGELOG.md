@@ -4,6 +4,30 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.12.0] - 2027-01-01
+
+Findings of a first test round with simulated users who did not know the app (#65).
+
+### Added
+
+- A month that ends short after living and savings says so in red in the year, also when something is left after fixed costs.
+- The actuals of a month start with the answer: how much more or less went out than the forecast, and which category went over most.
+- While a scenario is open, a bar at the bottom names it, shows what it does to the month and leads back to the forecast.
+
+### Changed
+
+- Plainer words: *Cash flow* for liquidity, *Usual month* for basic, *set aside, not paid* for upkeep and depreciation, and the checks of a bank month as sentences.
+- The actual of a month can also be opened under *Costs* and *Usual month*.
+- The calculation behind *Free after everything* has the same amounts as the blocks above it, and says how much of them is one-off.
+- A new scenario says that it starts with the forecast of the month, a category how much of its sum is set aside, and your own note on a line that it is yours.
+- *Save* stays in view in every form.
+
+### Fixed
+
+- On a phone the last row of a screen no longer stays behind the floating bar.
+- On a phone the comparison with the forecast shows the difference, with the forecast under the actual.
+- Another tab opens at its top instead of partway down.
+
 ## [0.11.1] - 2027-01-01
 
 ### Changed

@@ -1,6 +1,6 @@
 # Bank months
 
-![The bank tab: the checks of a month as pass or fail, inflow, spending and the other totals, and the net change per account](images/bank-dashboard.png)
+![The bank tab: the checks of a month in words, inflow, spending and the other totals, and the net change per account](images/bank-dashboard.png)
 
 A bank month is one closed month of bank exports, written as a note by another tool (for example a monthly script that reads your bank's CSV). Money Snapshots only reads these notes: it never makes or changes one. They show on the **Bank** tab, and on the *Months* tab as the *Actual* of their month.
 
@@ -55,7 +55,7 @@ accounts:
 | `net_worth_change` | The change in net worth this month. |
 | `paid_into_positions` | Paid into savings, investments and loans. |
 | `interest` | Interest received. |
-| `check_classified`, `check_balanced`, `check_net_worth` | `ja` or `nee` (`yes`, `no`, `true` and `false` work too): every line has a category; the lines add up to the change on the accounts; the change in net worth agrees with the snapshots. Shown as pass or fail. |
+| `check_classified`, `check_balanced`, `check_net_worth` | `ja` or `nee` (`yes`, `no`, `true` and `false` work too): every line has a category; the lines add up to the change on the accounts; the change in net worth agrees with the snapshots. Shown as a sentence with a mark. |
 | `accounts` | A list of `{account, net}`: the net change per account. |
 
 The lines are read from the one table whose header is exactly `| Line | Category | Amount | Note | Key |`; other tables in the note, such as checks or a cash flow, are left alone.
