@@ -1,9 +1,11 @@
 import { setIcon, type App } from "obsidian";
-import { CHECK_MONTHS, checkState, hasMore, labelGaps, monthFlow, needsLeeway, needsSplit, sourceParts, yearFlow, yearsOf, type Effect, type Flow, type MonthFlow } from "./flows.ts";
+import { aheadOf, CHECK_MONTHS, checkState, hasMore, labelGaps, monthFlow, needsLeeway, needsSplit, sourceParts, spendingOf, yearFlow, yearsOf, type Effect, type Ahead, type Flow, type MonthFlow, type YearFlow } from "./flows.ts";
 import { LineModal } from "./modals.ts";
-import { atLabel, balanceTotals, byCategory, byUnit, categoryOrder, currentOf, dateKey, hasStopped, lineTitle, perMonth, takesPart, isMonth, isLoan, isSplit, LEEWAY_LABEL, repaymentOf, splitFits, shiftMonth, timeline, wearOf, type Kind, type Line, type PositionType, type Snapshot, type Step } from "./model.ts";
+import { atLabel, balanceTotals, byCategory, byUnit, categoryOrder, currentOf, dateKey, hasStopped, lineTitle, netWorthEstimate, perMonth, takesPart, isMonth, isLoan, isSplit, LEEWAY_LABEL, repaymentOf, splitFits, shiftMonth, shortMonth, timeline, wearOf, type Kind, type Line, type PositionType, type Snapshot, type Step } from "./model.ts";
 import { HistoryModal } from "./history-modal.ts";
-import { coversLabel, leewayTag, rhythm } from "./labels.ts";
+import { categoryColour, lineChart, stackedBars, tipRow, type LinePoint } from "./charts.ts";
+import { chip, screenHead, stepper, switcher } from "./head.ts";
+import { coversLabel, rhythm } from "./labels.ts";
 import { yearBar } from "./year.ts";
 import type MoneySnapshots from "./main.ts";
 
@@ -92,8 +94,8 @@ export class Overview {
 		private readonly plugin: MoneySnapshots,
 		private nav: Nav,
 		private readonly go: (nav: Nav) => void,
-		private readonly openTab: (kind: Kind) => void,
-		private readonly openMonth: (month: string) => void,
+		private readonly openTab: (kind: Kind, screen?: "dashboard" | "snapshots") => void,
+		private readonly openMonth: (month: string, perspective: "liquidity" | "costs") => void,
 	) {
 		this.budgets = timeline(plugin.snapshots("budget")).filter((s) => s.at);
 		this.balances = timeline(plugin.snapshots("balance")).filter((s) => s.at);
@@ -181,30 +183,21 @@ export class Overview {
 			if (nav.line !== null) crumb(nav.category || "No category", { ...nav, line: null });
 		}
 		crumbs.createSpan({ cls: "fm-crumb is-here", text: title, attr: { "aria-current": "page" } });
-		const row = el.createDiv({ cls: "fm-over-head" });
-		const words = row.createDiv({ cls: "fm-over-words" });
-		words.createEl("h2", { cls: "fm-over-title", text: title, attr: { tabindex: "-1" } });
-		if (hint) words.createDiv({ cls: "fm-muted", text: hint });
-		return row.createDiv({ cls: "fm-over-tools" });
+		return this.top(el, title, hint);
+	}
+
+	/** The title takes the focus when the reader comes from somewhere else. */
+	private top(el: HTMLElement, title: string, hint = ""): HTMLElement {
+		const head = screenHead(el, title, hint);
+		head.title.addClass("fm-over-title");
+		return head.tools;
 	}
 
 	/** Earlier and later, and the other way to look at the same time. */
 	private tools(el: HTMLElement, lens: "liquidity" | "costs", before: Partial<Nav> | null, after: Partial<Nav> | null, unit: string): void {
-		const lenses = el.createDiv({ cls: "fm-screens", attr: { role: "group" } });
-		for (const one of ["liquidity", "costs"] as const) {
-			const button = lenses.createEl("button", { cls: ["fm-screen", one === lens ? "is-active" : ""], text: LENS_INFO[one].label, attr: { type: "button", "aria-pressed": String(one === lens) } });
-			button.addEventListener("click", () => this.to({ lens: one, step: null, category: null, line: null }));
-		}
-		const steps = el.createDiv({ cls: "fm-screens" });
-		for (const [to, icon, label] of [
-			[before, "chevron-left", `Previous ${unit}`],
-			[after, "chevron-right", `Next ${unit}`],
-		] as const) {
-			const button = steps.createEl("button", { cls: "fm-icon-button", attr: { type: "button", "aria-label": label } });
-			setIcon(button, icon);
-			button.disabled = to === null;
-			if (to) button.addEventListener("click", () => this.to(to));
-		}
+		switcher(el, "Perspective", (["liquidity", "costs"] as const).map((id) => ({ id, label: LENS_INFO[id].label })), lens, (one) => this.to({ lens: one, step: null, category: null, line: null }));
+		const step = (to: Partial<Nav> | null) => (to ? () => this.to(to) : null);
+		stepper(el, unit, step(before), step(after));
 	}
 
 	private nothing(el: HTMLElement, text: string): void {
@@ -217,7 +210,8 @@ export class Overview {
 		const month = this.today.slice(0, 7);
 		// Before the first snapshot there is no month to show yet: the first one ahead stands in.
 		const flow = monthFlow(this.budgets, month, this.rules) ?? (this.budgets.length ? monthFlow(this.budgets, currentOf(this.budgets, this.today).at, this.rules) : null);
-		el.createEl("h2", { cls: "fm-over-title is-hidden", text: "Overview", attr: { tabindex: "-1" } });
+		const shown = this.nav.year ?? (flow?.month ?? month).slice(0, 4);
+		this.top(el, `Overview ${shown}`, "How the year goes, by what the bank pays");
 		const grid = el.createDiv({ cls: "fm-blocks is-start" });
 		const year = flow ? yearFlow(this.budgets, flow.month.slice(0, 4), this.rules) : null;
 		const at = flow ? atLabel(flow.month, this.plugin.locale) : "";
@@ -246,7 +240,125 @@ export class Overview {
 			sub: balance ? [atLabel(balance.at, this.plugin.locale)] : ["No assets and debts snapshot yet"],
 			run: balance ? open("wealth") : () => this.openTab("balance"),
 		});
-		if (this.budgets.length || this.plugin.bankMonths().length) yearBar(el, this.plugin, this.nav.year ?? (flow?.month ?? month).slice(0, 4), null, this.openMonth, (to) => this.go({ ...HOME, year: to }));
+		if (this.budgets.length || this.plugin.bankMonths().length) yearBar(el, this.plugin, shown, null, (to) => this.openMonth(to, "liquidity"), (to) => this.go({ ...HOME, year: to }));
+		this.dashboard(el, shown, month);
+	}
+
+	// --- Dashboard ---
+
+	/** A part of the dashboard; its button leads to the screen that tells more. */
+	private panel(parent: HTMLElement, title: string, hint: string, more?: { label: string; run: () => void }): HTMLElement {
+		const panel = parent.createDiv({ cls: "fm-panel" });
+		const head = panel.createDiv({ cls: "fm-panel-head" });
+		head.createEl("h3", { text: title });
+		if (hint) head.createSpan({ cls: "fm-muted", text: hint });
+		if (more) {
+			const button = head.createEl("button", { cls: "fm-more", attr: { type: "button", "aria-label": `${title}: ${more.label}` } });
+			button.createSpan({ text: more.label });
+			setIcon(button.createSpan({ cls: "fm-step-go", attr: { "aria-hidden": "true" } }), "chevron-right");
+			button.addEventListener("click", more.run);
+		}
+		return panel;
+	}
+
+	/** How the year goes, where its money goes, what you own and what is coming. */
+	private dashboard(el: HTMLElement, year: string, month: string): void {
+		const grid = el.createDiv({ cls: "fm-dashboard" });
+		const data = yearFlow(this.budgets, year, this.rules);
+		const known = data.months.flatMap((m) => (m.flow ? [m.flow] : []));
+		const spending = spendingOf(known);
+		if (spending.length) {
+			this.monthByMonth(grid, data, spending.map((s) => s.category));
+			this.whereItGoes(grid, year, spending, data.counted);
+		}
+		if (this.budgets.length) this.comingUp(grid, aheadOf(this.budgets, month, 6, this.rules));
+		this.netWorth(grid);
+		if (!grid.childElementCount) grid.remove();
+	}
+
+	private monthByMonth(grid: HTMLElement, data: YearFlow, order: string[]): void {
+		const panel = this.panel(grid, "In and out", "The line is income", { label: "Trends", run: () => this.openTab("budget", "dashboard") });
+		const bars = data.months.map(({ month, flow }) => {
+			const parts = flow ? spendingOf([flow]).sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category)) : [];
+			return {
+				tick: shortMonth(month, false, this.plugin.locale),
+				marker: flow?.income ?? 0,
+				// Nearly the whole year is a forecast: paler bars would only dull it.
+				light: false,
+				segments: parts.map((p) => ({ label: p.category, cents: p.cents, colour: categoryColour(p.category, this.rules) })),
+				run: () => this.openMonth(month, "liquidity"),
+				tip: (tip: HTMLElement) => {
+					tip.createDiv({ cls: "fm-tip-title", text: atLabel(month, this.plugin.locale) });
+					if (!flow) return void tip.createDiv({ cls: "fm-muted", text: "No snapshot" });
+					tipRow(tip, "Income", this.money(flow.income), "fm-c-income is-line");
+					for (const p of [...parts].reverse()) tipRow(tip, p.category || "No category", this.money(p.cents), categoryColour(p.category, this.rules));
+					tipRow(tip, "Left after everything", this.money(flow.free));
+				},
+			};
+		});
+		stackedBars(panel, bars, (cents) => this.money(cents, true), `What comes in and goes out per month of ${data.year}`, true);
+	}
+
+	private whereItGoes(grid: HTMLElement, year: string, spending: { category: string; cents: number }[], counted: number): void {
+		const total = spending.reduce((t, s) => t + s.cents, 0);
+		const panel = this.panel(grid, "Where the money goes", `${this.money(total, true)} in ${counted < 12 ? `${this.count(counted, "month")} of ${year}` : year}`);
+		const list = panel.createEl("ul", { cls: "fm-shares" });
+		const row = (label: string, cents: number, colour: string) => {
+			const item = list.createEl("li", { cls: "fm-share" });
+			item.createSpan({ text: label });
+			item.createSpan({ cls: "fm-num", text: this.money(cents, true) });
+			item.createSpan({ cls: ["fm-share-bar", colour], attr: { "aria-hidden": "true" } }).setCssProps({ "--fm-share": `${(Math.max(0, cents) / Math.max(1, spending[0].cents)) * 100}%` });
+		};
+		// A last single one needs no heap of its own.
+		const most = spending.length > 8 ? 7 : 8;
+		for (const s of spending.slice(0, most)) row(s.category || "No category", s.cents, categoryColour(s.category, this.rules));
+		const rest = spending.slice(most);
+		if (rest.length) row(`${rest.length} others`, rest.reduce((t, s) => t + s.cents, 0), "fm-c-other");
+	}
+
+	private comingUp(grid: HTMLElement, ahead: Ahead[]): void {
+		const panel = this.panel(grid, "Coming up", "Next six months");
+		if (!ahead.length) return this.nothing(panel, "Nothing out of the ordinary.");
+		const list = panel.createDiv({ cls: "fm-ahead" });
+		const WHAT: Record<Ahead["what"], string> = { short: "short after fixed costs", once: "one-off", yearly: "", stops: "stops, per month" };
+		const most = ahead.length > 8 ? 7 : 8;
+		for (const { month, what, line, cents } of ahead.slice(0, most)) {
+			const row = list.createEl("button", { cls: "fm-ahead-row", attr: { type: "button" } });
+			row.createSpan({ cls: "fm-muted", text: shortMonth(month, false, this.plugin.locale) });
+			const words = row.createSpan({ cls: "fm-ahead-words" });
+			words.createSpan({ text: line ? lineTitle(line) : this.monthName(month) });
+			const sub = line && what === "yearly" ? rhythm(line, this.plugin.locale).split(" · ")[0].toLowerCase() : WHAT[what];
+			words.createSpan({ cls: "fm-muted", text: ` ${sub}` });
+			row.createSpan({ cls: ["fm-num", what === "short" ? "fm-negative" : ""], text: what === "short" ? this.money(cents) : this.plugin.delta(cents) });
+			row.addEventListener("click", () => this.openMonth(month, "liquidity"));
+		}
+		if (ahead.length > most) this.nothing(panel, `And ${ahead.length - most} more.`);
+	}
+
+	/** Net worth from the snapshots; from the estimate per month when there are too few. */
+	private netWorth(grid: HTMLElement): void {
+		const dated = this.balances.map((s) => ({ date: s.at, net: balanceTotals(s.lines).net, light: s.status === "projection", name: s.name }));
+		const points = dated.length > 1 ? dated : netWorthEstimate(this.plugin.snapshots("balance"), this.plugin.series()).map((m) => ({ date: m.date, net: m.net, light: false, name: "Estimate" }));
+		if (points.length < 2) return;
+		const first = points[0];
+		// A projection is no change yet.
+		const last = points.filter((p) => p.date <= this.today && !p.light).pop();
+		const panel = this.panel(grid, "Net worth", last && last !== first ? `${this.plugin.delta(last.net - first.net)} since ${atLabel(first.date, this.plugin.locale)}` : "", { label: "Assets and debts", run: () => this.openTab("balance", "dashboard") });
+		const long = points.length > 18;
+		const list: LinePoint[] = points.map((p, i) => ({
+			x: Date.parse(`${p.date}T00:00:00Z`) / 86400000,
+			tick: !long ? shortMonth(p.date.slice(0, 7), true, this.plugin.locale) : i === 0 || points[i - 1].date.slice(0, 4) !== p.date.slice(0, 4) ? p.date.slice(0, 4) : "",
+			values: [p.net],
+			light: p.light,
+			// The estimate leaves out a month it knows too little about.
+			gap: dated.length < 2 && i > 0 && Date.parse(p.date) - Date.parse(points[i - 1].date) > 31 * 86400000,
+			tip: (tip) => {
+				tip.createDiv({ cls: "fm-tip-title", text: atLabel(p.date, this.plugin.locale) });
+				tip.createDiv({ cls: "fm-muted", text: `${p.name}${p.light ? " · projection" : ""}` });
+				tipRow(tip, "Net worth", this.money(p.net), "fm-c0");
+			},
+		}));
+		lineChart(panel, list, [{ label: "", colour: "fm-c0" }], (cents) => this.money(cents, true), "Net worth over time");
 	}
 
 	// --- Year ---
@@ -328,10 +440,7 @@ export class Overview {
 			return monthFlow(this.budgets, to, this.rules) && yearsOf(this.budgets, this.today).includes(to.slice(0, 4)) ? { year: to.slice(0, 4), month: to } : null;
 		};
 		this.tools(tools, lens, other(-1), other(1), "month");
-		const open = tools.createEl("button", { cls: "fm-chip", attr: { type: "button" } });
-		setIcon(open.createSpan(), "calendar");
-		open.createSpan({ text: "Forecast and actual" });
-		open.addEventListener("click", () => this.openMonth(month));
+		chip(tools, "Forecast and actual", "calendar", () => this.openMonth(month, lens));
 		if (from.problems.length) {
 			const problems = el.createDiv({ cls: "fm-problems" });
 			for (const problem of from.problems) problems.createDiv({ text: problem });
@@ -471,19 +580,15 @@ export class Overview {
 		const row = list.createEl("button", { cls: "fm-row", attr: { type: "button" } });
 		const words = row.createSpan({ cls: "fm-row-words" });
 		words.createSpan({ cls: "fm-row-label", text: budget ? lineTitle(line) : line.label });
-		const tags = words.createSpan({ cls: "fm-tags" });
-		const tag = (text: string, cls = "") => tags.createSpan({ cls: ["fm-tag", cls], text });
-		if (budget) {
-			if (line.sort) tag(line.sort, "is-type");
-			if (line.leeway) leewayTag(tags, line.leeway);
-			else if (needsLeeway(line, this.rules)) tag("No leeway label", "is-missing");
-			if (line.once || line.every) tag(rhythm(line, this.plugin.locale), "is-rhythm");
-			if (needsSplit(line, this.rules)) tag("Not split", "is-missing");
-		}
-		if (!line.origin) tag("No source", "is-missing");
+		const facts = budget ? [line.sort, line.leeway && LEEWAY_LABEL[line.leeway], line.once || line.every ? rhythm(line, this.plugin.locale) : ""].filter(Boolean) : [];
+		if (facts.length) words.createSpan({ cls: "fm-muted", text: facts.join(" · ") });
+		// What asks for something is one label; the line itself says it in full.
 		const state = checkState(line, this.today);
-		if (state === "stale") tag("Check again", "is-stale");
-		if (state === "unchecked") tag("Never checked", "is-missing");
+		const todo = [budget && needsLeeway(line, this.rules) ? "no leeway label" : "", budget && needsSplit(line, this.rules) ? "not split" : "", line.origin ? "" : "no source", state === "unchecked" ? "never checked" : ""].filter(Boolean).join(", ");
+		if (state === "stale" || todo) {
+			const text = [state === "stale" ? "check again" : "", todo].filter(Boolean).join(", ");
+			words.createSpan({ cls: "fm-tags" }).createSpan({ cls: ["fm-tag", state === "stale" ? "is-stale" : "is-missing"], text: text.charAt(0).toUpperCase() + text.slice(1) });
+		}
 		row.createSpan({ cls: "fm-step-value", text: this.money(cents) });
 		setIcon(row.createSpan({ cls: "fm-step-go", attr: { "aria-hidden": "true" } }), "chevron-right");
 		row.addEventListener("click", () => this.to({ line: line.key }));
@@ -603,10 +708,7 @@ export class Overview {
 			return;
 		}
 		const tools = this.head(el, "Wealth", when);
-		const chart = tools.createEl("button", { cls: "fm-chip", attr: { type: "button" } });
-		setIcon(chart.createSpan(), "chart-line");
-		chart.createSpan({ text: "Over time" });
-		chart.addEventListener("click", () => this.openTab("balance"));
+		chip(tools, "Over time", "chart-line", () => this.openTab("balance", "dashboard"));
 		const totals = balanceTotals(now.lines);
 		const sum = el.createDiv({ cls: "fm-sum" });
 		for (const [label, cents, main] of [["Assets", totals.assets, false], ["Debts", totals.debts, false], ["Net worth", totals.net, true]] as [string, number, boolean][]) {

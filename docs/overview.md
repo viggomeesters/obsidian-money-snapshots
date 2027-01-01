@@ -1,6 +1,6 @@
 # Overview
 
-![The start of the overview: Liquidity, Costs and Wealth as three large blocks with one number each](images/overview-start.png)
+![The start of the overview: Liquidity, Costs and Wealth as blocks with one number each, the twelve months of the year, and below them a dashboard](images/overview-start.png)
 
 The first tab looks at the same money in three ways:
 
@@ -8,7 +8,16 @@ The first tab looks at the same money in three ways:
 - **Costs**: what the month really costs. With upkeep and depreciation, without repayment, saving and investing.
 - **Wealth**: what you own minus what you owe.
 
-Click a block to go down: the year, a month, a category, one line. The path at the top brings you back. The twelve months below the blocks open a month itself, with its forecast and actual.
+Click a block to go down: the year, a month, a category, one line. The path at the top brings you back. The twelve months below the blocks open a month itself, with its forecast and actual; the arrows next to them go to another year.
+
+Below the months is a dashboard:
+
+- **In and out**: what leaves the bank in each month of the year, by category, with the income as a line. Click a month to open it.
+- **Where the money goes**: the same spending added up over the year, the largest category first.
+- **Coming up**: what stands out in the next six months. A month that is short after fixed costs, one-offs, payments once or twice a year, and lines that stop with what that changes per month.
+- **Net worth**: how it moved over your snapshots of assets and debts.
+
+Every screen with something to show has the same top: the title and what it is about at the left, and what you can choose and do there at the right.
 
 ## The year
 
@@ -34,7 +43,7 @@ A step the month has no lines for is left out. What is left at the end is **Free
 
 ![February 2027 on the Months tab: the year as twelve blocks, the forecast with a scenario and the actual next to it, and the lines with a check box each](images/budget-snapshot.png)
 
-Everything lands on a month. The *Months* tab shows the year as twelve blocks, January to December, each with what the forecast leaves after fixed costs. Three buttons above it choose between [liquidity, costs and basic](#liquidity-costs-and-basic). Under *Liquidity* a check mark gives what it really was. Below it is the open month, with:
+Everything lands on a month. The *Months* tab opens on a month, with the arrows at the top for the one before and after. Under the title stands the year as twelve blocks, January to December, each with what the forecast leaves after fixed costs. The switch at the top chooses between [liquidity, costs and basic](#liquidity-costs-and-basic). Under *Liquidity* a check mark gives what it really was. Below the year you choose what you see of the month:
 
 - **Forecast**: what you expect. One forecast counts per month. A month without its own carries on from the one before; *Forecast for this month only* makes it one, and the months after then follow that new one.
 - **Scenario**: pick one from the menu, or make a new one: as many as you like, each a copy you can change freely. They count nowhere and show the difference with the forecast. *Make this the forecast* swaps the two.
@@ -44,9 +53,9 @@ Click **Left after fixed costs**, **Income** or **Fixed costs** for the calculat
 
 ![What is left in February 2027: income, each group of fixed costs and the result, with the change from January](images/calculation.png)
 
-A line is short: who it is with, its type, the product and its labels. Everything else, such as the account and the note, is one click away. Lines that stopped are folded away at the end of their category.
+A line is short: who it is with, its type as the only label, and in quiet words the product and whose it is; under *Liquidity* also when a quarterly or yearly payment falls. Everything else, such as the leeway, the account and the note, is one click away. Lines that stopped are folded away at the end of their category.
 
-**One-offs**, such as a bonus, a refund or a single bill, stand together in a block above the categories: income first, then costs, with their category as a label. The sum of the block is what they do to the month. The first amount and *Free after everything* say what is left without them, and a mark in the year shows in which months they change that first amount. In the calculation they are a line of their own. Turn on *One-off* under *Edit* to put a line there.
+**One-offs**, such as a bonus, a refund or a single bill, stand together in a block above the categories: income first, then costs, with their category next to them. The sum of the block is what they do to the month. The first amount and *Free after everything* say what is left without them, and a mark in the year shows in which months they change that first amount. In the calculation they are a line of their own. Turn on *One-off* under *Edit* to put a line there.
 
 The **check box** in front of a line says whether it takes part in this month. Switched off, it stays in sight and counts again the month after.
 
@@ -69,7 +78,7 @@ The choices in the menu also change the later forecasts that hold the same line,
 
 ## Liquidity, costs and basic
 
-The three buttons at the top of the *Months* tab say how you look at the months. The twelve blocks, the totals, the lines and the scenarios all follow.
+The switch at the top of the *Months* tab says how you look at the months. The twelve blocks, the totals, the lines and the scenarios all follow.
 
 - **Liquidity**: what your bank really receives and pays in the month. A quarterly bill of 300 stands there as 300 in the month it comes and as nothing in the others, so months differ. The actuals stand here.
 - **Costs**: every amount in the month it is for. The same bill is 100 in every month, so months look alike and a change stands out.
@@ -93,7 +102,7 @@ A one-off for several months, such as a bonus for the year, is no one-off under 
 
 A payment is found up to two years after the month it is for. With months of your own every payment of the line goes to those months. Let the line stop after its last payment, or later payments go there too.
 
-In the *Costs* of the overview, expenses follow the same months; income stands there in the month it comes in. A line's share follows the months in which it takes part, so switching off the month of payment, or stopping a line right after it, makes the two differ over the year. *Side by side* and *What changed* compare the amounts per month. When you do not know the month yet, every month pays its share and the label says *month unknown* (*spread* in the overview and the history).
+In the *Costs* of the overview, expenses follow the same months; income stands there in the month it comes in. A line's share follows the months in which it takes part, so switching off the month of payment, or stopping a line right after it, makes the two differ over the year. *Side by side* and *What changed* compare the amounts per month. When you do not know the month yet, every month pays its share and the line says *month unknown* (*spread* in the overview and the history).
 
 ## History
 

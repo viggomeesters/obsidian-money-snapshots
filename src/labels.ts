@@ -38,11 +38,7 @@ export function payment(line: Line, money: (cents: number) => string, locale?: s
 	return months.length ? `${money(paymentOf(line))} in ${months.join(", ")}` : `${money(paymentOf(line))}, month unknown`;
 }
 
-/** The labels of a budget line in a list: only what makes it different from a plain monthly cost. `paid` takes the place of the rhythm; null leaves out when it is paid. One-offs stand in a block of their own, so nothing says it here. */
-export function lineTags(parent: HTMLElement, line: Line, locale?: string, paid?: string | null): void {
-	if (line.owner) tag(parent, line.owner, "is-owner", "user");
-	if (line.leeway && line.leeway !== "fixed") leewayTag(parent, line.leeway);
-	if (paid !== null && line.every && !line.once) tag(parent, paid ?? rhythm(line, locale), "is-rhythm", "calendar-sync");
-	if (paid !== null && line.covers) tag(parent, coversLabel(line.covers, locale), "is-rhythm", "calendar-range");
-	if (line.stopped) tag(parent, `Stops ${atLabel(line.stopped, locale)}`, "is-stopped", "circle-stop");
+/** What a line in a list says besides its name and type: whose it is, when it is paid (`paid`, null to leave that out) and when it stops. The rest is in its details. */
+export function lineFacts(line: Line, locale?: string, paid: string | null = null): string[] {
+	return [line.owner, paid !== null && line.every && !line.once ? paid : "", line.stopped ? `stops ${atLabel(line.stopped, locale)}` : ""].filter(Boolean);
 }

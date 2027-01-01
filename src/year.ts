@@ -1,4 +1,5 @@
 import { setIcon } from "obsidian";
+import { iconButton } from "./head.ts";
 import { budgetActual, resultOf, type BankMonth, type MonthResult } from "./bank.ts";
 import { sharesBy, type Perspective } from "./covers.ts";
 import { effectsOf, flowOf, oneOffsOf, yearFlow, yearSpan } from "./flows.ts";
@@ -15,6 +16,13 @@ export function resultIn(plugin: MoneySnapshots, bank: BankMonth, snapshots: Sna
 	return resultOf(bank, budgetActual(bank, snapshots, plugin.settings.categories), plugin.settings.categories);
 }
 
+/** The first and the last year to step to: one further than the last one, to plan ahead. */
+export function yearsShown(plugin: MoneySnapshots): { first: string; last: string } {
+	const today = dateKey(new Date());
+	const span = yearSpan([...plugin.snapshots("budget").map((s) => s.at), ...plugin.bankMonths().map((m) => m.period)], today);
+	return { first: [span[0] ?? today, today].sort()[0].slice(0, 4), last: String(Number(span[span.length - 1] ?? today.slice(0, 4)) + 1) };
+}
+
 /**
  * A year as twelve blocks that stay in place, January to December. Each shows
  * what the forecast leaves after fixed costs, and what was really left then
@@ -24,23 +32,15 @@ export function resultIn(plugin: MoneySnapshots, bank: BankMonth, snapshots: Sna
 export function yearBar(parent: HTMLElement, plugin: MoneySnapshots, year: string, month: string | null, open: (month: string) => void, turn: (year: string) => void, perspective: Perspective = "liquidity"): void {
 	const snapshots = plugin.snapshots("budget");
 	const today = dateKey(new Date());
-	const span = yearSpan([...snapshots.map((s) => s.at), ...plugin.bankMonths().map((m) => m.period)], today);
-	const first = [span[0] ?? today, today].sort()[0].slice(0, 4);
-	// One year further than the last one, to plan ahead.
-	const last = String(Number(span[span.length - 1] ?? today.slice(0, 4)) + 1);
-	const box = parent.createDiv({ cls: "fm-year" });
-	const head = box.createDiv({ cls: "fm-year-head" });
+	const { first, last } = yearsShown(plugin);
+	const box = parent.createDiv({ cls: "fm-year", attr: { role: "group", "aria-label": year } });
 	const step = (by: number, icon: string, label: string) => {
 		const to = String(Number(year) + by);
-		const button = head.createEl("button", { cls: "fm-icon-button", attr: { type: "button", "aria-label": label, "data-hold": label } });
-		setIcon(button, icon);
-		button.disabled = to < first || to > last;
-		button.addEventListener("click", () => turn(to));
+		iconButton(box, label, icon, to < first || to > last ? null : () => turn(to));
 	};
 	step(-1, "chevron-left", "Previous year");
-	head.createSpan({ cls: "fm-year-name", text: year });
-	step(1, "chevron-right", "Next year");
 	const grid = box.createDiv({ cls: "fm-months" });
+	step(1, "chevron-right", "Next year");
 	for (const { month: one, flow } of yearFlow(snapshots, year, plugin.settings.categories).months) {
 		const bank = perspective === "liquidity" ? bankOf(plugin, one) : null;
 		const effects = !flow ? [] : perspective === "liquidity" ? flow.effects : effectsOf(sharesBy(perspective, snapshots, one).map((s) => s.line), plugin.settings.categories);
@@ -57,9 +57,8 @@ export function yearBar(parent: HTMLElement, plugin: MoneySnapshots, year: strin
 			name.createSpan({ cls: "fm-hidden", text });
 		}
 		block.createSpan({ cls: ["fm-month-value", left !== null && left < 0 ? "fm-negative" : ""], text: left === null ? "–" : plugin.money(left, true) });
-		// Every block has the line of the actuals, so the row keeps its height.
-		const actual = block.createSpan({ cls: ["fm-month-actual", (result?.afterFixed ?? 0) < 0 ? "fm-negative" : ""] });
 		if (bank) {
+			const actual = block.createSpan({ cls: ["fm-month-actual", (result?.afterFixed ?? 0) < 0 ? "fm-negative" : ""] });
 			setIcon(actual.createSpan({ cls: "fm-month-check" }), bank.complete ? "check" : "circle-dashed");
 			actual.createSpan({ cls: "fm-hidden", text: bank.complete ? "Really left " : "So far " });
 			actual.createSpan({ text: result && result.afterFixed !== null ? plugin.money(result.afterFixed, true) : "–" });
@@ -67,6 +66,5 @@ export function yearBar(parent: HTMLElement, plugin: MoneySnapshots, year: strin
 	}
 	const blocks = [...grid.querySelectorAll<HTMLButtonElement>("button")];
 	for (const [index, block] of blocks.entries()) block.addEventListener("click", () => open(`${year}-${String(index + 1).padStart(2, "0")}`));
-	grid.setAttribute("role", "group");
 	if (month) box.createDiv({ cls: "fm-hidden", text: `${atLabel(month, plugin.locale)} is open` });
 }

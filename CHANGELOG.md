@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.11.0] - 2027-01-01
+
+### Added
+
+- A dashboard on the overview: what comes in and goes out per month, where the money goes over the year, what is coming up in the next six months, and net worth over time (#61).
+- Arrows to the month before and after on the *Months* and *Bank* tabs (#61).
+
+### Changed
+
+- Every screen has the same top: the title at the left, and the choices and actions at the right (#61).
+- The top of the *Months* tab takes less room: a small switch for liquidity, costs and basic, a lower row of months, and the forecast, actual and scenario on one line (#61).
+- A line has one label, its type. The owner, the product and the payment stand next to it as plain text; the leeway and what a payment is for are in the details of the line (#61).
+- The checks of a bank month stand on one line (#61).
+- Charts keep readable words in a narrow pane (#61).
+
 ## [0.10.0] - 2027-01-01
 
 ### Added
