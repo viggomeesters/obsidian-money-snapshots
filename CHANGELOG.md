@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - The amounts of a forecast per month, per quarter or per year (#45).
+- The lines of a category are grouped by how often they are paid, and a line that is not monthly says what is paid and when (#47).
 
 ### Changed
 

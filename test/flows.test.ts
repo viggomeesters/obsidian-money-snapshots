@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { budgetActual, resultFrom, resultOf, toBankMonth } from "../src/bank.ts";
 import { checkState, effectsOf, flowOf, labelGaps, monthFlow, needsSplit, sourceParts, yearFlow, yearSpan, yearsOf, type Flow } from "../src/flows.ts";
-import { budgetTotals, byUnit, changesByMonth, comparedWith, compareRows, DEFAULT_CATEGORIES, forecastsOf, laterWith, linesFor, linesIn, linesOf, newTable, overMonths, parseLines, planLineChange, priorLines, repaymentOf, stepOf, toSnapshot, totalProperties, withMonth, writeLines, type Line, type Snapshot } from "../src/model.ts";
+import { budgetTotals, byRhythm, byUnit, changesByMonth, comparedWith, compareRows, DEFAULT_CATEGORIES, forecastsOf, laterWith, linesFor, linesIn, linesOf, newTable, overMonths, parseLines, planLineChange, priorLines, repaymentOf, stepOf, toSnapshot, totalProperties, withMonth, writeLines, type Line, type Snapshot } from "../src/model.ts";
 
 const RULES = DEFAULT_CATEGORIES;
 const line = (key: string, category: string, cents: number, extra: Partial<Line> = {}): Line => ({ key, label: key, category, type: "asset", owner: "", cents, note: "", cells: [], ...extra });
@@ -470,4 +470,9 @@ test("a split payment stays in the same total over any number of months", () => 
 	const loan = snap("2027-01", [line("salary", "Income", 300000), line("loan", "Housing", 90000, { every: "quarter", due: "2", leeway: "wealth", interest: 60000, repayment: 30000 })]);
 	const left = (months: number) => flowOf(effectsOf(overMonths(linesIn(loan, "2027-01"), months), RULES)).afterFixed;
 	assert.deepEqual([left(1), left(3), left(12)], [270000, 810000, 3240000]);
+});
+
+test("lines by how often they are paid, a one-off last whatever its rhythm", () => {
+	const lines = [line("bonus", "Income", 1, { once: true, every: "year" }), line("tax", "Housing", 1, { every: "year" }), line("rent", "Housing", 1), line("water", "Housing", 1, { every: "quarter" }), line("gas", "Housing", 1)];
+	assert.deepEqual(byRhythm(lines).map((g) => [g.label, g.lines.map((l) => l.key)]), [["Monthly", ["rent", "gas"]], ["Quarterly", ["water"]], ["Yearly", ["tax"]], ["One-off", ["bonus"]]]);
 });
