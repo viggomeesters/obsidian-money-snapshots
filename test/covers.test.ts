@@ -16,11 +16,11 @@ test("the months a payment is for, in English and Dutch", () => {
 	for (const text of ["", "soon", "2027-06 to 2027-01", "2027-01 to 2027-02-10", "constructor", "2027-01 to 2027-02 to 2027-03"]) assert.equal(parseCovers(text), "", text);
 });
 
-test("the parts of a payment add up to it", () => {
-	assert.deepEqual([...partsOf("previous quarter", "2027-01", 10000)], [["2026-10", 3333], ["2026-11", 3334], ["2026-12", 3333]]);
+test("equal parts of a payment are equal, and days count for their part", () => {
+	assert.deepEqual([...partsOf("previous quarter", "2027-01", 9000)], [["2026-10", 3000], ["2026-11", 3000], ["2026-12", 3000]]);
 	assert.deepEqual([...partsOf("2027-01-15 to 2027-02-28", "2027-02", 4500)], [["2027-01", 1700], ["2027-02", 2800]]);
-	const year = [...partsOf("year", "2027-03", 10001).values()];
-	assert.deepEqual([year.length, year.reduce((a, b) => a + b, 0)], [12, 10001]);
+	const all = [snap("2027-01", [line("benefit", "Income", 28169, { every: "quarter", due: "1", covers: "previous quarter" }), line("refund", "Income", 10005, { covers: "year", skipped: "2027-01, 2027-02" })])];
+	assert.deepEqual([new Set(costs(all, "benefit")).size, new Set(costs(all, "refund")).size], [1, 1]);
 });
 
 test("the column is optional, survives a write and names what it cannot read", () => {
@@ -96,4 +96,39 @@ test("what a payment is for changes from a month on", () => {
 	const all = [snap("2027-01", [line("rent", "Housing", 90000)])];
 	const plan = planLineChange(all, "rent", { covers: "previous month" }, "2027-03", DEFAULT_CATEGORIES);
 	assert.ok(typeof plan !== "string" && plan.create?.[0].covers === "previous month");
+});
+
+test("a scenario changes what is paid for its month in another one", () => {
+	const rent = (cents: number) => line("rent", "Housing", cents, { covers: "previous month" });
+	const care = (cents: number) => line("care", "Children", cents, { covers: "next month" });
+	const all = [snap("2027-01", [rent(90000), care(50000)])];
+	const at = (lines: Line[]) => sharesIn(all, "2027-02", snap("2027-02", lines, { status: "scenario", path: "s.md" }));
+	assert.deepEqual(at([rent(120000), care(20000)]).map((s) => s.line.cents), [120000, 20000]);
+	assert.equal(at([rent(120000)])[0].snapshot.path, "s.md");
+	// Left out of the scenario it is gone; left alone it is what was planned.
+	assert.deepEqual(at([care(50000)]).map((s) => [s.line.key, s.line.cents]), [["care", 50000]]);
+});
+
+test("a one-off counts once, and a bill before the first note only in its own months", () => {
+	const all = [snap("2027-01", [line("deposit", "Housing", 50000, { once: true, covers: "next month" }), line("club", "Health", 30000, { every: "quarter", due: "3", covers: "next month" })])];
+	assert.deepEqual(costs(all, "deposit", MONTHS.slice(0, 3)), [0, 50000, 0]);
+	assert.deepEqual(costs(all, "club"), [30000, 0, 0, 30000, 0, 0, 30000, 0, 0, 30000, 0, 0]);
+});
+
+test("a note that no longer says what a payment is for leaves no gap", () => {
+	const benefit = (extra: Partial<Line>) => line("benefit", "Income", 30000, { every: "quarter", due: "1, 4, 7, 10", ...extra });
+	assert.deepEqual(costs([snap("2027-01", [benefit({ covers: "previous quarter" })]), snap("2027-07", [benefit({})])], "benefit"), Array(12).fill(10000));
+});
+
+test("upkeep that is paid from what was set aside is no cost in any month", () => {
+	const all = [snap("2027-01", [line("aside", "Housing", 10000, { sort: "Upkeep" }), line("painter", "Housing", 30000, { sort: "Upkeep", paid: true, every: "quarter", due: "1, 4, 7, 10", covers: "previous quarter" })])];
+	assert.deepEqual(MONTHS.map((m) => monthFlow(all, m, DEFAULT_CATEGORIES)?.costs), Array(12).fill(10000));
+});
+
+test("the split is that of the payment itself, also next to a month of nothing", () => {
+	const mortgage = (cents: number, interest: number) => line("mortgage", "Housing", cents, { covers: "previous month", ...(cents ? { interest, repayment: cents - interest } : {}) });
+	const all = [snap("2027-01", [mortgage(0, 0)]), snap("2027-02", [mortgage(100000, 10000)])];
+	assert.equal(monthFlow(all, "2027-01", DEFAULT_CATEGORIES)?.costs, 10000);
+	const share = sharesIn(all, "2027-01")[0];
+	assert.deepEqual([share.line.cents, share.paidIn, share.snapshot.at, share.absent], [100000, "2027-02", "2027-02", false]);
 });

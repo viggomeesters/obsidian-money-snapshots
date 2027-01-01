@@ -121,28 +121,22 @@ export interface MonthFlow extends Flow {
 function moved(effects: Effect[], snapshots: Snapshot[], month: string, rules: CategoryRule[]): Effect[] {
 	const shares = sharesIn(snapshots, month).filter((s) => s.moved);
 	if (!shares.length) return effects;
-	// The cost is what is not repaid, as with any payment.
-	const costOf = (line: Line) => {
-		const payment = paymentOf(line);
-		return payment ? Math.round((line.cents * (payment - repaymentOf(line))) / payment) : 0;
-	};
+	// A payment from what was set aside is no cost in any month.
+	const reserved = new Set(effects.filter((e) => e.step === "reserve" && e.cost > 0).map((e) => wearOf(e.line)));
+	const setAside = (line: Line) => wearOf(line) !== null && reserved.has(wearOf(line));
 	const byKey = new Map(shares.map((s) => [s.line.key, s]));
 	const fits = (step: Step) => step === "fixed" || step === "living" || step === "later";
 	const here = effects.map((e) => {
 		const share = byKey.get(e.line.key);
 		byKey.delete(e.line.key);
-		// A payment from what was set aside is no cost in any month.
-		if (!share || !fits(e.step) || (e.reserve === -e.cash && e.cash && !e.spread)) return e;
-		const cost = costOf(share.line);
+		if (!share || !fits(e.step) || setAside(e.line)) return e;
+		const { cost } = share;
 		const spread = cost + e.wealth - e.cash;
 		return { ...e, cost, reserve: spread, spread };
 	});
-	for (const { line, snapshot, paidIn } of byKey.values()) {
+	for (const { line, cost, snapshot, paidIn } of byKey.values()) {
 		const step = stepOf(line, rules);
-		if (!paidIn || !fits(step)) continue;
-		const wear = wearOf(line);
-		if (wear && effects.some((e) => e.step === "reserve" && wearOf(e.line) === wear)) continue;
-		const cost = costOf(line);
+		if (!paidIn || !fits(step) || setAside(line)) continue;
 		here.push({ line: { ...line, cents: 0 }, step, cash: 0, cost, wealth: 0, reserve: cost, spread: cost, elsewhere: { snapshot, paidIn } });
 	}
 	return here;

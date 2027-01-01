@@ -1,5 +1,5 @@
 import { setIcon } from "obsidian";
-import { atLabel, dueMonths, EVERY_LABEL, LEEWAY_LABEL, shortMonth, type Leeway, type Line } from "./model.ts";
+import { atLabel, dueMonths, EVERY_LABEL, LEEWAY_LABEL, shortMonth, type Leeway, type Line, paymentOf } from "./model.ts";
 
 const LEEWAY_ICON: Record<Leeway, string> = { fixed: "lock", cancellable: "scissors", target: "target", deferrable: "hourglass", wealth: "trending-up" };
 
@@ -35,7 +35,7 @@ export function coversLabel(covers: string, locale?: string): string {
 /** What is paid at a time and in which months, such as `€240.00 in Mar`. */
 export function payment(line: Line, money: (cents: number) => string, locale?: string): string {
 	const months = dueMonths(line).map((m) => shortMonth(`2000-${String(m).padStart(2, "0")}`, false, locale));
-	return months.length ? `${money(line.cents)} in ${months.join(", ")}` : `${money(line.cents)}, month unknown`;
+	return months.length ? `${money(paymentOf(line))} in ${months.join(", ")}` : `${money(paymentOf(line))}, month unknown`;
 }
 
 /** The labels of a budget line in a list: only what makes it different from a plain monthly cost. `paid` takes the place of the rhythm. */

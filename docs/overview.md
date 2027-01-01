@@ -84,9 +84,9 @@ A line that is paid per quarter, half-year or year is spread by itself: **Paid**
 | The whole calendar year | A tax refund for 2027 that is paid in ten parts from March on. |
 | Other months | A first payment for the middle of January to the end of February: `2027-01-15 to 2027-02-28`. |
 
-Under *Costs* the payment then counts in those months. When the month itself has no such line, for example because the first payment comes later, it stands there with a label such as *Paid in Mar 2027* and without a check box; *Edit* opens the forecast in which it is paid. The payment before the first one that says so counts in its own month, so nothing counts twice or falls out.
+Under *Costs* the payment then counts in those months. Such a line has no check box there: *Edit* and the menu work on the month it is paid in, and you switch a payment off under *Liquidity*. When the month itself has no such line, for example because the first payment comes later, a label such as *Paid in Mar 27* says where it is. A scenario counts as if its changes hold for those payments too. The payment before the first one that says so counts in its own month, so nothing counts twice or falls out.
 
-With months of your own every payment of the line goes to those months. Let the line stop after its last payment, or later payments go there too.
+A payment is found up to two years after the month it is for. With months of your own every payment of the line goes to those months. Let the line stop after its last payment, or later payments go there too.
 
 In the *Costs* of the overview, expenses follow the same months; income stands there in the month it comes in. A line's share follows the months in which it takes part, so switching off the month of payment, or stopping a line right after it, makes the two differ over the year. *Side by side* and *What changed* compare the amounts per month. When you do not know the month yet, every month pays its share and the label says *month unknown* (*spread* in the overview and the history).
 

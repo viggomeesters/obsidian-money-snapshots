@@ -81,6 +81,14 @@ const PERSPECTIVES: { id: Perspective; label: string; sub: string; icon: string 
 	{ id: "costs", label: "Costs", sub: "The month it is for", icon: "scale" },
 ];
 
+/** Where a line that is for other months is paid. */
+interface Paid {
+	snapshot: Snapshot;
+	paidIn: string;
+	/** True when the month on screen has no such line itself. */
+	absent: boolean;
+}
+
 /** How many snapshots stand side by side. */
 const COMPARE = 6;
 
@@ -1301,7 +1309,7 @@ export class Cockpit {
 		// What each line comes to in the month: nothing when it takes no part, or is paid or meant for another one.
 		const sums = new Map(now.map((l) => [l.key, l.cents]));
 		const sumOf = (items: Line[]) => items.reduce((t, l) => t + (sums.get(l.key) ?? 0), 0);
-		const elsewhere = new Map<string, { snapshot: Snapshot; paidIn: string }>();
+		const elsewhere = new Map<string, Paid>();
 		const lines = panel.createDiv({ cls: "fm-lines" });
 		const groupEl = (label: string, sub: string, cents: number, preset: { category?: string; type?: PositionType }, items: Line[], sense: Sense, colour?: string) => {
 			const group = lines.createDiv({ cls: "fm-group" });
@@ -1315,7 +1323,7 @@ export class Cockpit {
 			setIcon(add, "plus");
 			add.addEventListener("click", () => new LineModal(this.plugin.app, this.plugin, selected, null, preset).open());
 			// What has stopped is out of the way until asked for.
-			const ended = kind === "budget" ? items.filter((l) => hasStopped(l, at)) : [];
+			const ended = kind === "budget" ? items.filter((l) => hasStopped(l, at) && !elsewhere.has(l.key)) : [];
 			const units = byUnit(items.filter((l) => !ended.includes(l)));
 			for (const part of units) {
 				// One sum per home, as soon as a line says which home it belongs to.
@@ -1342,9 +1350,14 @@ export class Cockpit {
 		};
 		// A line that takes no part in the month stays where it is, so it can be switched on again.
 		const own = linesOf(selected, at);
-		// What is for this month but only on the forecast of another one.
-		for (const s of shares ?? []) if (s.paidIn) elsewhere.set(s.line.key, { snapshot: s.snapshot, paidIn: s.paidIn });
-		const all = [...own.filter((l) => !elsewhere.has(l.key)), ...(shares ?? []).filter((s) => elsewhere.has(s.line.key)).map((s) => s.line)];
+		// A line for other months stands here as it is paid, perhaps only on the forecast of another month.
+		const paidLines = new Map<string, Line>();
+		for (const { line, snapshot, paidIn, absent } of shares ?? [])
+			if (paidIn) {
+				elsewhere.set(line.key, { snapshot, paidIn, absent });
+				paidLines.set(line.key, line);
+			}
+		const all = [...own.map((l) => paidLines.get(l.key) ?? l), ...[...paidLines.values()].filter((l) => !own.some((o) => o.key === l.key))];
 		if (kind === "budget") {
 			for (const g of byCategory(all, categoryOrder(all.map((l) => l.category), rules))) {
 				const role = roleOf(g.category, rules);
@@ -1374,8 +1387,8 @@ export class Cockpit {
 		}
 	}
 
-	/** A line with `here` what it comes to in the month. With `elsewhere` only another month's forecast has it: it is changed there. */
-	private lineRow(parent: HTMLElement, shown: Snapshot, line: Line, before: Line | null, compared: boolean, sense: Sense, at: string, here?: number, elsewhere?: { snapshot: Snapshot; paidIn: string }): void {
+	/** A line with `here` what it comes to in the month. With `elsewhere` its payment is for other months: it is changed where it is paid. */
+	private lineRow(parent: HTMLElement, shown: Snapshot, line: Line, before: Line | null, compared: boolean, sense: Sense, at: string, here?: number, elsewhere?: Paid): void {
 		const snapshot = elsewhere?.snapshot ?? shown;
 		const month = elsewhere?.paidIn ?? at;
 		const budget = snapshot.kind === "budget";
@@ -1391,7 +1404,7 @@ export class Cockpit {
 		}
 		// The line as it is by then: it may have been changed since this row was drawn.
 		const edit = () => void this.plugin.lineNow(snapshot, line).then((now) => new LineModal(this.plugin.app, this.plugin, snapshot, now, {}, month).open());
-		if (budget) this.lineName(row, snapshot, line, !on && !stopped, month, elsewhere?.paidIn);
+		if (budget) this.lineName(row, snapshot, line, !on && !stopped, month, elsewhere?.absent ? elsewhere.paidIn : undefined);
 		else {
 			const name = row.createEl("button", { cls: "fm-line-name", attr: { type: "button" } });
 			name.createSpan({ text: line.label });
