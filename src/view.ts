@@ -6,7 +6,6 @@ import {
 	balanceTotals,
 	budgetFor,
 	budgetSeries,
-	budgetTotals,
 	byCategory,
 	byUnit,
 	categoryOrder,
@@ -47,7 +46,8 @@ import {
 	type Role,
 	type Snapshot,
 } from "./model.ts";
-import { budgetActual, checksPass, resultOf, type BankMonth, type BudgetActual, type CategoryRow } from "./bank.ts";
+import { budgetActual, checksPass, resultFrom, resultOf, type BankMonth, type BudgetActual, type CategoryRow } from "./bank.ts";
+import { effectsOf, flowOf, hasMore, type Flow } from "./flows.ts";
 import { bankOf, resultIn, yearBar } from "./year.ts";
 import { HOME, Overview, parseNav, type Nav } from "./overview.ts";
 import { bankFolder } from "./config.ts";
@@ -300,6 +300,19 @@ export class Cockpit {
 		if (sub) card.createDiv({ cls: "fm-card-sub fm-muted", text: sub });
 	}
 
+	/** The amounts of a month, what is left after fixed costs first; what comes after it only when there is any. */
+	private flowCards(cards: HTMLElement, t: Flow, old: Flow | null, versus?: string): void {
+		const card = (label: string, of: (f: Flow) => number, sense: Sense, sub?: string) => this.card(cards, label, of(t), old ? of(t) - of(old) : null, sense, sub);
+		card("Left after fixed costs", (f) => f.afterFixed, "up", versus);
+		card("Income", (f) => f.income, "up");
+		card("Fixed costs", (f) => f.fixed, "down");
+		if (!hasMore(t)) return;
+		if (t.living) card("Living", (f) => f.living, null);
+		if (t.later) card("Can wait", (f) => f.later, null);
+		if (t.saving) card("Savings", (f) => f.saving, "up");
+		card("Free after everything", (f) => f.free, "up");
+	}
+
 	/** `▲ +€ 150,00`, coloured only where more or less has a meaning. */
 	private deltaEl(parent: HTMLElement, delta: number, sense: Sense): HTMLElement {
 		const good = sense === null ? null : (delta > 0) === (sense === "up");
@@ -367,18 +380,13 @@ export class Cockpit {
 		const month = dateKey(new Date()).slice(0, 7);
 		const now = effectiveBudget(snapshots, month) ?? snapshots[0];
 		const before = previousOf(now, snapshots);
-		const totals = budgetTotals(linesIn(now, month > now.at ? month : now.at), rules);
-		const old = before ? budgetTotals(priorLines(before, now), rules) : null;
+		const totals = flowOf(effectsOf(linesIn(now, month > now.at ? month : now.at), rules));
+		const old = before ? flowOf(effectsOf(priorLines(before, now), rules)) : null;
 
 		const head = this.section(body, now.at <= month ? "This month" : "Coming up", this.nameAndTime(now, `from ${atLabel(now.at, this.plugin.locale)}`));
 		this.badge(head.querySelector(".fm-section-head") ?? head, now);
 		const cards = head.createDiv({ cls: "fm-cards" });
-		const versus = before ? `Compared with ${before.name}` : undefined;
-		this.card(cards, "Income", totals.income, old ? totals.income - old.income : null, "up", versus);
-		this.card(cards, "Fixed costs", totals.expenses, old ? totals.expenses - old.expenses : null, "down");
-		this.card(cards, "Savings", totals.savings, old ? totals.savings - old.savings : null, "up");
-		this.card(cards, "Free for living", totals.free, old ? totals.free - old.free : null, "up", "Income minus fixed costs and savings");
-		if (totals.living > 0) this.card(cards, "Left after living budget", totals.left, old ? totals.left - old.left : null, "up", `Living budget ${this.plugin.money(totals.living)}`);
+		this.flowCards(cards, totals, old, before ? `Compared with ${before.name}` : undefined);
 
 		const series = budgetSeries(snapshots, month);
 		if (series.length > 1) {
@@ -403,7 +411,7 @@ export class Cockpit {
 				// The first month after a gap always says which month and year it is.
 				const afterGap = index > 0 && !series[index - 1].snapshot;
 				const counted = linesIn(snapshot, point.month);
-				const t = budgetTotals(counted, rules);
+				const t = flowOf(effectsOf(counted, rules));
 				const groups = byCategory(spending(counted), order);
 				return {
 					tick: afterGap || index % every === 0 ? shortMonth(point.month, afterGap || index === 0 || every >= 6 || point.month.endsWith("-01"), this.plugin.locale) : "",
@@ -414,8 +422,8 @@ export class Cockpit {
 						el.createDiv({ cls: "fm-tip-title", text: atLabel(point.month, this.plugin.locale) });
 						el.createDiv({ cls: "fm-muted", text: `${snapshot.name}${snapshot.status === "projection" ? " · forecast" : ""}` });
 						tipRow(el, "Income", this.plugin.money(t.income), "fm-c-income is-line");
+						tipRow(el, "Left after fixed costs", this.plugin.money(t.afterFixed));
 						for (const g of [...groups].reverse()) tipRow(el, g.category, this.plugin.money(g.cents), this.categoryColour(g.category));
-						tipRow(el, "Free for living", this.plugin.money(t.free));
 					},
 				};
 			});
@@ -899,11 +907,14 @@ export class Cockpit {
 		};
 		const rows = compareRows(snapshots);
 		if (kind === "budget") {
-			const totals = snapshots.map((s) => budgetTotals(linesIn(s, s.at), rules));
+			const totals = snapshots.map((s) => flowOf(effectsOf(linesIn(s, s.at), rules)));
+			total("Left after fixed costs", totals.map((t) => t.afterFixed), "up");
 			total("Income", totals.map((t) => t.income), "up");
-			total("Fixed costs", totals.map((t) => t.expenses), "down");
-			total("Savings", totals.map((t) => t.savings), "up");
-			total("Free for living", totals.map((t) => t.free), "up");
+			total("Fixed costs", totals.map((t) => t.fixed), "down");
+			if (totals.some((t) => t.living)) total("Living", totals.map((t) => t.living), null);
+			if (totals.some((t) => t.later)) total("Can wait", totals.map((t) => t.later), null);
+			if (totals.some((t) => t.saving)) total("Savings", totals.map((t) => t.saving), "up");
+			if (totals.some(hasMore)) total("Free after everything", totals.map((t) => t.free), "up");
 			const unpaid = snapshots.map((s) => linesIn(s, s.at).reduce((sum, l) => (stepOf(l, rules) === "reserve" ? sum + l.cents : sum), 0));
 			if (unpaid.some((cents) => cents)) total("Upkeep and depreciation, not paid", unpaid, "down");
 			const categories = categoryOrder(rows.map((r) => r.category), rules);
@@ -1020,7 +1031,7 @@ export class Cockpit {
 		const loose = chosen && !chosen.at ? chosen : null;
 		const shown = loose ?? (chosen && (chosen.path === counts?.path || others.includes(chosen)) ? chosen : (counts ?? others[0] ?? null));
 		const onActual = this.state.actual && !loose;
-		const left = (s: Snapshot) => budgetTotals(linesIn(s, month), rules).left;
+		const left = (s: Snapshot) => flowOf(effectsOf(linesIn(s, month), rules)).afterFixed;
 		const base = counts ? left(counts) : null;
 
 		const row = top.createDiv({ cls: "fm-variants", attr: { role: "group" } });
@@ -1034,9 +1045,9 @@ export class Cockpit {
 			el.addEventListener("click", run);
 		};
 		const show = (s: Snapshot) => this.set({ month, actual: false, selected: { ...this.state.selected, budget: s.path } });
-		if (counts) tile(this.kindOf(counts, month), counts.at === month ? counts.name : `Carried on from ${counts.name}`, left(counts), null, "free after everything", !onActual && shown?.path === counts.path, "", () => show(counts));
+		if (counts) tile(this.kindOf(counts, month), counts.at === month ? counts.name : `Carried on from ${counts.name}`, left(counts), null, "after fixed costs", !onActual && shown?.path === counts.path, "", () => show(counts));
 		const passed = month < dateKey(new Date()).slice(0, 7);
-		tile("Actual", bank ? "From the bank" : "", result?.left ?? null, result && base !== null && bank?.complete ? result.left - base : null, bank ? (bank.complete ? "" : "not the whole month yet") : passed ? "no bank export loaded yet" : "after the month is closed", onActual, bank ? "is-actual" : "is-actual is-none", () => this.openMonth(month, true));
+		tile("Actual", bank ? "From the bank" : "", result?.afterFixed ?? null, result && result.afterFixed !== null && base !== null && bank?.complete ? result.afterFixed - base : null, bank ? (!bank.complete ? "not the whole month yet" : result?.afterFixed != null ? "after fixed costs" : result ? "only totals, no lines" : "") : passed ? "no bank export loaded yet" : "after the month is closed", onActual, bank ? "is-actual" : "is-actual is-none", () => this.openMonth(month, true));
 		for (const other of others) tile(this.kindOf(other), other.name, left(other), base === null || other.partial ? null : left(other) - base, other.partial ? "misses lines" : "", !onActual && shown?.path === other.path, "is-other", () => show(other));
 		const add = row.createEl("button", { cls: "fm-variant is-new", attr: { type: "button" } });
 		setIcon(add.createSpan(), "plus");
@@ -1098,15 +1109,22 @@ export class Cockpit {
 		const failed = CHECKS.filter((c) => bank.checks[c.field] === false).map((c) => c.label.toLowerCase());
 		if (failed.length) this.problems(panel, [`Failed checks: ${failed.join(", ")}.`]);
 		const compared = budgetActual(bank, snapshots, this.plugin.settings.categories);
-		const result = resultOf(bank, compared);
+		const result = resultOf(bank, compared, this.plugin.settings.categories);
 		if (result) {
-			const planned = (income: boolean) => compared.rows.filter((r) => (r.role === "income") === income).reduce((t, r) => t + r.budget, 0);
-			const [income, out] = [planned(true), planned(false)];
+			const planned = resultFrom(compared, "budget", this.plugin.settings.categories);
 			const cards = panel.createDiv({ cls: "fm-cards is-compact" });
-			const card = (label: string, cents: number, forecast: number, sense: Sense) => this.card(cards, label, cents, compared.budget ? cents - forecast : null, sense, compared.budget ? `Forecast ${this.plugin.money(forecast)}` : undefined);
-			card("Income", result.income, income, "up");
-			card("Money out", result.out, out, "down");
-			card("Free after everything", result.left, income - out, "up");
+			const card = (label: string, cents: number | null, forecast: number | null, sense: Sense) => {
+				if (cents === null || forecast === null) return;
+				this.card(cards, label, cents, compared.budget ? cents - forecast : null, sense, compared.budget ? `Forecast ${this.plugin.money(forecast)}` : undefined);
+			};
+			card("Left after fixed costs", result.afterFixed, planned.afterFixed, "up");
+			card("Income", result.income, planned.income, "up");
+			card("Fixed costs", result.fixed, planned.fixed, "down");
+			// Without living and savings on either side these repeat the cards before them.
+			if (result.out !== result.fixed || (compared.budget && planned.out !== planned.fixed)) {
+				card("Money out", result.out, planned.out, "down");
+				card("Free after everything", result.left, planned.left, "up");
+			}
 		}
 		this.budgetActual(panel, compared);
 	}
@@ -1157,13 +1175,7 @@ export class Cockpit {
 		const whole = !selected.partial;
 		const cards = panel.createDiv({ cls: "fm-cards is-compact" });
 		if (kind === "budget") {
-			const t = budgetTotals(now, rules);
-			const o = before && whole ? budgetTotals(earlier, rules) : null;
-			this.card(cards, "Income", t.income, o ? t.income - o.income : null, "up");
-			this.card(cards, "Fixed costs", t.expenses, o ? t.expenses - o.expenses : null, "down");
-			this.card(cards, "Savings", t.savings, o ? t.savings - o.savings : null, "up");
-			this.card(cards, "Free for living", t.free, o ? t.free - o.free : null, "up");
-			this.card(cards, "Free after everything", t.left, o ? t.left - o.left : null, "up");
+			this.flowCards(cards, flowOf(effectsOf(now, rules)), before && whole ? flowOf(effectsOf(earlier, rules)) : null);
 		} else {
 			const t = balanceTotals(selected.lines);
 			const o = before && whole ? balanceTotals(before.lines) : null;

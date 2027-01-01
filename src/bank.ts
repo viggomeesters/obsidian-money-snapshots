@@ -8,6 +8,7 @@ import {
 	isMonth,
 	isDate,
 	linesIn,
+	linesOf,
 	parseAmount,
 	roleOf,
 	slug,
@@ -16,8 +17,10 @@ import {
 	titleOf,
 	type CategoryRule,
 	type Frontmatter,
+	type Line,
 	type Role,
 	type Snapshot,
+	type Step,
 } from "./model.ts";
 
 /** The header of the one table a bank month is read from; other tables in the note are passed by. */
@@ -238,13 +241,44 @@ export function budgetActual(month: BankMonth, snapshots: Snapshot[], rules: Cat
 export interface MonthResult {
 	income: number;
 	out: number;
+	/** The fixed costs, and what is left after them; null when only the totals of the month are known. */
+	fixed: number | null;
+	afterFixed: number | null;
 	/** What is left after everything that was paid. */
 	left: number;
 }
 
+/**
+ * The sums of one side of the comparison. A line counts where its forecast puts
+ * it, such as a target with living, also when that line skips the month; upkeep
+ * that reached the bank was paid. Any other goes with the month's lines in its
+ * category when those all count in one place, else by the category's role.
+ */
+export function resultFrom(compared: BudgetActual, side: "budget" | "actual", rules: CategoryRule[]): MonthResult {
+	const { budget, month } = compared;
+	const steps = new Map((budget?.lines ?? []).map((l) => [l.key, stepOf({ ...l, paid: true }, rules)]));
+	/** The one place where the lines of a category count; null when there are none or several. */
+	const placeOf = (category: string): Step | null => {
+		const mine = (lines: Line[]) => lines.filter((l) => l.category.toLowerCase() === category.toLowerCase());
+		const counting = mine(budget ? linesIn(budget, month) : []);
+		// A category that only has lines without this month still says what it is for.
+		const places = new Set((counting.length ? counting : mine(budget ? linesOf(budget, month) : [])).map((l) => stepOf(l, rules)).filter((s) => s !== "reserve"));
+		return places.size === 1 ? [...places][0] : null;
+	};
+	let [income, out, fixed] = [0, 0, 0];
+	for (const row of compared.rows) {
+		const usual = row.role === "expense" ? (placeOf(row.category) ?? "fixed") : null;
+		for (const key of row.keys) {
+			if (row.role === "income") income += key[side];
+			else out += key[side];
+			if ((steps.get(key.key) ?? usual) === "fixed") fixed += key[side];
+		}
+	}
+	return { income, out, fixed, afterFixed: income - fixed, left: income - out };
+}
+
 /** What really came in and went out, from the lines, or from the totals in the properties when the note has no lines; null when it has neither. */
-export function resultOf(month: BankMonth, compared: BudgetActual): MonthResult | null {
-	if (!month.lines.length) return month.inflow === null || month.spent === null ? null : { income: month.inflow, out: month.spent, left: month.inflow - month.spent };
-	const sum = (income: boolean) => compared.rows.filter((r) => (r.role === "income") === income).reduce((t, r) => t + r.actual, 0);
-	return { income: sum(true), out: sum(false), left: sum(true) - sum(false) };
+export function resultOf(month: BankMonth, compared: BudgetActual, rules: CategoryRule[]): MonthResult | null {
+	if (month.lines.length) return resultFrom(compared, "actual", rules);
+	return month.inflow === null || month.spent === null ? null : { income: month.inflow, out: month.spent, fixed: null, afterFixed: null, left: month.inflow - month.spent };
 }

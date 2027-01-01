@@ -1,7 +1,7 @@
 // Every amount and name here is invented.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { budgetActual, resultOf, toBankMonth } from "../src/bank.ts";
+import { budgetActual, resultFrom, resultOf, toBankMonth } from "../src/bank.ts";
 import { checkState, effectsOf, flowOf, labelGaps, monthFlow, needsSplit, sourceParts, yearFlow, yearSpan, yearsOf, type Flow } from "../src/flows.ts";
 import { budgetTotals, byUnit, comparedWith, compareRows, DEFAULT_CATEGORIES, forecastsOf, laterWith, linesFor, linesIn, linesOf, newTable, parseLines, priorLines, repaymentOf, stepOf, toSnapshot, totalProperties, withMonth, writeLines, type Line, type Snapshot } from "../src/model.ts";
 
@@ -313,10 +313,10 @@ test("what was really left, next to the forecast", () => {
 	const left = (properties: object, text: string) => {
 		const month = toBankMonth("b.md", { finance: "bank", period: "2027-01", ...properties }, text);
 		assert.ok(month);
-		return resultOf(month, budgetActual(month, [], RULES));
+		return resultOf(month, budgetActual(month, [], RULES), RULES);
 	};
-	assert.deepEqual(left({}, table), { income: 300000, out: 150000, left: 150000 });
-	assert.deepEqual(left({ inflow: 10, spent: 4 }, ""), { income: 1000, out: 400, left: 600 });
+	assert.deepEqual(left({}, table), { income: 300000, out: 150000, fixed: 100000, afterFixed: 200000, left: 150000 });
+	assert.deepEqual(left({ inflow: 10, spent: 4 }, ""), { income: 1000, out: 400, fixed: null, afterFixed: null, left: 600 });
 	assert.equal(left({}, ""), null);
 });
 
@@ -346,4 +346,39 @@ test("what could not be read among the skipped months stays in the note", () => 
 	const text = "| Line | Category | Amount | Note | Key | Skipped |\n| --- | --- | ---: | --- | --- | --- |\n| Rent | Housing | 1000.00 |  | rent | 2027-02, summer |\n";
 	const lines = parseLines(text, "budget").lines.map((l) => withMonth(l, "2027-04", false));
 	assert.match(writeLines(text, "budget", lines), /\| 2027-02, 2027-04, summer \|/);
+});
+
+test("after fixed costs, forecast and actual count a line in the same place", () => {
+	const budget = snap("2027-01", [line("salary", "Income", 300000), line("rent", "Housing", 100000), line("food", "Health", 20000, { leeway: "target" }), line("sofa", "Housing", 5000, { leeway: "deferrable" }), line("shop", "Living", 50000, { stopped: "2027-01" }), line("fund", "Savings", 10000)]);
+	const table = "| Line | Category | Amount | Note | Key |\n| --- | --- | ---: | --- | --- |\n| Salary | Income | 3000.00 |  | salary |\n| Rent | Housing | 1010.00 |  | rent |\n| Food | Health | 250.00 |  | food |\n| Fine | Housing | 40.00 |  |  |\n| Shop | Living | 500.00 |  |  |\n";
+	const month = toBankMonth("b.md", { finance: "bank", period: "2027-01" }, table);
+	assert.ok(month);
+	const compared = budgetActual(month, [budget], RULES);
+	assert.equal(resultFrom(compared, "budget", RULES).afterFixed, flowOf(effectsOf(linesIn(budget, "2027-01"), RULES)).afterFixed);
+	assert.equal(resultFrom(compared, "budget", RULES).left, flowOf(effectsOf(linesIn(budget, "2027-01"), RULES)).free);
+	assert.equal(resultOf(month, compared, RULES)?.afterFixed, 300000 - 101000 - 4000);
+});
+
+test("a bank line follows the forecast of its category, also when that line skips the month", () => {
+	const actual = (budget: Snapshot, period: string, rows: string) => {
+		const month = toBankMonth("b.md", { finance: "bank", period }, `| Line | Category | Amount | Note | Key |\n| --- | --- | ---: | --- | --- |\n| Salary | Income | 3000.00 |  | salary |\n${rows}`);
+		assert.ok(month);
+		return resultOf(month, budgetActual(month, [budget], RULES), RULES);
+	};
+	const food = line("food", "Health", 60000, { leeway: "target" });
+	const base = [line("salary", "Income", 300000), line("rent", "Housing", 100000)];
+	// Without a key: with the one place its category has.
+	assert.equal(actual(snap("2027-01", [...base, food]), "2027-01", "| Shop | Health | 600.00 |  |  |\n")?.fixed, 0);
+	// Two places in the category: nobody knows, so it is a fixed cost.
+	assert.equal(actual(snap("2027-01", [...base, food, line("care", "Health", 10000)]), "2027-01", "| Shop | Health | 600.00 |  |  |\n")?.fixed, 60000);
+	// The line stopped, or was a one-off of the month before, but was paid all the same.
+	assert.equal(actual(snap("2027-01", [...base, { ...food, stopped: "2027-01" }]), "2027-01", "| Shop | Health | 600.00 |  | food |\n")?.fixed, 0);
+	assert.equal(actual(snap("2027-01", [...base, line("sofa", "Housing", 80000, { leeway: "deferrable", once: true })]), "2027-02", "| Sofa | Housing | 800.00 |  | sofa |\n")?.fixed, 0);
+	// Without a key only the lines of the month count: not one that stopped, nor an old one-off.
+	assert.equal(actual(snap("2027-01", [...base, food, line("box", "Health", 8000, { stopped: "2027-02" })]), "2027-02", "| Shop | Health | 600.00 |  |  |\n")?.fixed, 0);
+	assert.equal(actual(snap("2027-01", [...base, line("tyres", "Transport", 40000, { leeway: "deferrable", once: true })]), "2027-02", "| Tax | Transport | 250.00 |  |  |\n")?.fixed, 25000);
+	// The target is switched off this month and bought without a key.
+	assert.equal(actual(snap("2027-01", [...base, { ...food, skipped: "2027-01" }]), "2027-01", "| Shop | Health | 600.00 |  |  |\n")?.fixed, 0);
+	// Upkeep that reached the bank is a cost that was paid, whatever else its category holds.
+	assert.equal(actual(snap("2027-01", [...base, line("fuel", "Transport", 15000, { leeway: "target" }), line("car", "Transport", 5000, { sort: "Upkeep" })]), "2027-01", "| Garage | Transport | 500.00 |  | car |\n")?.fixed, 50000);
 });

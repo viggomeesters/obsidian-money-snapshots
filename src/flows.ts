@@ -91,6 +91,11 @@ export function flowOf(effects: Effect[]): Flow {
 	};
 }
 
+/** Whether anything comes after the fixed costs; without it every later amount repeats `afterFixed`. */
+export function hasMore(flow: Flow): boolean {
+	return Boolean(flow.living || flow.later || flow.saving);
+}
+
 export interface MonthFlow extends Flow {
 	month: string;
 	/** The snapshot that counts in the month. */

@@ -11,12 +11,12 @@ export function bankOf(plugin: MoneySnapshots, month: string): BankMonth | null 
 
 /** What really came in and went out in a bank month. */
 export function resultIn(plugin: MoneySnapshots, bank: BankMonth, snapshots: Snapshot[]): MonthResult | null {
-	return resultOf(bank, budgetActual(bank, snapshots, plugin.settings.categories));
+	return resultOf(bank, budgetActual(bank, snapshots, plugin.settings.categories), plugin.settings.categories);
 }
 
 /**
  * A year as twelve blocks that stay in place, January to December. Each shows
- * what the forecast leaves free after everything, and what was really left
+ * what the forecast leaves after fixed costs, and what was really left then
  * once the bank month is there. Every month can be opened, also an empty one.
  */
 export function yearBar(parent: HTMLElement, plugin: MoneySnapshots, year: string, month: string | null, open: (month: string) => void, turn: (year: string) => void): void {
@@ -38,7 +38,7 @@ export function yearBar(parent: HTMLElement, plugin: MoneySnapshots, year: strin
 	step(-1, "chevron-left", "Previous year");
 	head.createSpan({ cls: "fm-year-name", text: year });
 	step(1, "chevron-right", "Next year");
-	head.createSpan({ cls: "fm-muted", text: "Forecast of what is free after everything; with a check mark what was really left" });
+	head.createSpan({ cls: "fm-muted", text: "Left after fixed costs, by the forecast; with a check mark what it really was" });
 	const grid = box.createDiv({ cls: "fm-months" });
 	for (const { month: one, flow } of yearFlow(snapshots, year, plugin.settings.categories).months) {
 		const bank = bankOf(plugin, one);
@@ -52,13 +52,13 @@ export function yearBar(parent: HTMLElement, plugin: MoneySnapshots, year: strin
 			name.createSpan({ cls: "fm-count", text: `+${scenarios}`, attr: { "aria-hidden": "true" } });
 			name.createSpan({ cls: "fm-hidden", text: `, ${scenarios} more ${scenarios === 1 ? "forecast" : "forecasts"}, ` });
 		}
-		block.createSpan({ cls: ["fm-month-value", flow && flow.free < 0 ? "fm-negative" : ""], text: flow ? plugin.money(flow.free, true) : "–" });
+		block.createSpan({ cls: ["fm-month-value", flow && flow.afterFixed < 0 ? "fm-negative" : ""], text: flow ? plugin.money(flow.afterFixed, true) : "–" });
 		// Every block has the line of the actuals, so the row keeps its height.
-		const actual = block.createSpan({ cls: ["fm-month-actual", result && result.left < 0 ? "fm-negative" : ""] });
+		const actual = block.createSpan({ cls: ["fm-month-actual", (result?.afterFixed ?? 0) < 0 ? "fm-negative" : ""] });
 		if (bank) {
 			setIcon(actual.createSpan({ cls: "fm-month-check" }), bank.complete ? "check" : "circle-dashed");
 			actual.createSpan({ cls: "fm-hidden", text: bank.complete ? "Really left " : "So far " });
-			actual.createSpan({ text: result ? plugin.money(result.left, true) : "–" });
+			actual.createSpan({ text: result && result.afterFixed !== null ? plugin.money(result.afterFixed, true) : "–" });
 		}
 	}
 	const blocks = [...grid.querySelectorAll<HTMLButtonElement>("button")];
