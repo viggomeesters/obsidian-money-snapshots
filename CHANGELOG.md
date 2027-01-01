@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.8.1] - 2027-01-01
+
+### Changed
+
+- Under *Costs* a line no longer says when it is paid, and every line has its check box. When something is paid stands under *Liquidity* and in the details of the line (#55).
+
 ## [0.8.0] - 2027-01-01
 
 ### Added

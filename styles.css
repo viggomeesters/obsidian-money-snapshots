@@ -729,10 +729,6 @@
 	margin: 0;
 }
 
-.fm-no-check {
-	width: var(--checkbox-size);
-}
-
 .fm-line-row.is-not-due .fm-amount {
 	color: var(--text-faint);
 }

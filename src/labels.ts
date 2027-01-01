@@ -38,12 +38,12 @@ export function payment(line: Line, money: (cents: number) => string, locale?: s
 	return months.length ? `${money(paymentOf(line))} in ${months.join(", ")}` : `${money(paymentOf(line))}, month unknown`;
 }
 
-/** The labels of a budget line in a list: only what makes it different from a plain monthly cost. `paid` takes the place of the rhythm. */
-export function lineTags(parent: HTMLElement, line: Line, locale?: string, paid?: string): void {
+/** The labels of a budget line in a list: only what makes it different from a plain monthly cost. `paid` takes the place of the rhythm; null leaves out when it is paid. */
+export function lineTags(parent: HTMLElement, line: Line, locale?: string, paid?: string | null): void {
 	if (line.owner) tag(parent, line.owner, "is-owner", "user");
 	if (line.leeway && line.leeway !== "fixed") leewayTag(parent, line.leeway);
-	if (line.every && !line.once) tag(parent, paid ?? rhythm(line, locale), "is-rhythm", "calendar-sync");
+	if (paid !== null && line.every && !line.once) tag(parent, paid ?? rhythm(line, locale), "is-rhythm", "calendar-sync");
 	if (line.once) tag(parent, "One-off", "is-rhythm", "zap");
-	if (line.covers) tag(parent, coversLabel(line.covers, locale), "is-rhythm", "calendar-range");
+	if (paid !== null && line.covers) tag(parent, coversLabel(line.covers, locale), "is-rhythm", "calendar-range");
 	if (line.stopped) tag(parent, `Stops ${atLabel(line.stopped, locale)}`, "is-stopped", "circle-stop");
 }
