@@ -13,4 +13,4 @@
 - Never commit real financial data: tests, screenshots and examples use an invented household.
 - UI text in English, sentence case. Colours come from the theme (`--color-*`, `--text-*`), never fixed values.
 - Work goes Issue → branch → pull request with a green check → merge. Releases follow `RELEASING.md`.
-- GitHub Actions is unavailable on this account, so there are no workflows. CI: push the branch and run `./scripts/ci-local.sh`, which reports the status `ci/local`. Releases: `./scripts/release-local.sh <version>`, only on the maintainer's instruction.
+- GitHub Actions is unavailable on this account, so there are no workflows. CI: push the branch and run `./scripts/ci-local.sh`, which reports the status `ci/local`. Releases: `./scripts/release-local.sh <version>`, after every finished change (see `RELEASING.md`).

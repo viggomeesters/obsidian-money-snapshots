@@ -4,7 +4,15 @@ GitHub Actions is currently unavailable on this account, so a release is built o
 
 ## Who may release
 
-The maintainer, or an agent the maintainer has asked to release.
+The maintainer, or an agent working for the maintainer.
+
+## When, and which number
+
+Every finished change is released right after it is merged, without asking first (maintainer's decision, 1 January 2027):
+
+- very large change: `1.0.0`, the first number goes up
+- large change, such as a new function or another way of working: `0.1.0`, the second number goes up
+- small change or fix: `0.0.1`, the third number goes up
 
 ## Steps
 
