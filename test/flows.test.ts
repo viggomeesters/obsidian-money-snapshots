@@ -508,11 +508,14 @@ test("what is coming up: short months, one-offs, yearly payments and lines that 
 		line("gym", "Subscriptions", 3000, { stopped: "2027-03" }),
 		line("car-tax", "Transport", 0, { every: "year", due: "2", payment: 60000 }),
 		line("bonus", "Income", 20000, { once: true }),
+		// Nobody knows when it is paid, and nobody pays this: neither stands out.
+		line("dues", "Subscriptions", 0, { every: "year", payment: 1200 }),
+		line("upkeep", "Housing", 10000, { sort: "Upkeep", stopped: "2027-03" }),
 	];
 	const ahead = aheadOf([snap("2027-01", lines)], "2027-01", 3, RULES);
 	assert.deepEqual(ahead.map((a) => [a.month, a.what, a.line?.key ?? null, a.cents]), [
 		["2027-01", "once", "bonus", 20000],
-		["2027-02", "short", null, -13000],
+		["2027-02", "short", null, -13100],
 		["2027-02", "yearly", "car-tax", -60000],
 		["2027-03", "stops", "gym", 3000],
 	]);

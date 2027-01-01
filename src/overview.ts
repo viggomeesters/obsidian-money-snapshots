@@ -95,7 +95,7 @@ export class Overview {
 		private nav: Nav,
 		private readonly go: (nav: Nav) => void,
 		private readonly openTab: (kind: Kind, screen?: "dashboard" | "snapshots") => void,
-		private readonly openMonth: (month: string) => void,
+		private readonly openMonth: (month: string, perspective: "liquidity" | "costs") => void,
 	) {
 		this.budgets = timeline(plugin.snapshots("budget")).filter((s) => s.at);
 		this.balances = timeline(plugin.snapshots("balance")).filter((s) => s.at);
@@ -240,7 +240,7 @@ export class Overview {
 			sub: balance ? [atLabel(balance.at, this.plugin.locale)] : ["No assets and debts snapshot yet"],
 			run: balance ? open("wealth") : () => this.openTab("balance"),
 		});
-		if (this.budgets.length || this.plugin.bankMonths().length) yearBar(el, this.plugin, shown, null, this.openMonth, (to) => this.go({ ...HOME, year: to }));
+		if (this.budgets.length || this.plugin.bankMonths().length) yearBar(el, this.plugin, shown, null, (to) => this.openMonth(to, "liquidity"), (to) => this.go({ ...HOME, year: to }));
 		this.dashboard(el, shown, month);
 	}
 
@@ -286,7 +286,7 @@ export class Overview {
 				// Nearly the whole year is a forecast: paler bars would only dull it.
 				light: false,
 				segments: parts.map((p) => ({ label: p.category, cents: p.cents, colour: categoryColour(p.category, this.rules) })),
-				run: () => this.openMonth(month),
+				run: () => this.openMonth(month, "liquidity"),
 				tip: (tip: HTMLElement) => {
 					tip.createDiv({ cls: "fm-tip-title", text: atLabel(month, this.plugin.locale) });
 					if (!flow) return void tip.createDiv({ cls: "fm-muted", text: "No snapshot" });
@@ -330,7 +330,7 @@ export class Overview {
 			const sub = line && what === "yearly" ? rhythm(line, this.plugin.locale).split(" · ")[0].toLowerCase() : WHAT[what];
 			words.createSpan({ cls: "fm-muted", text: ` ${sub}` });
 			row.createSpan({ cls: ["fm-num", what === "short" ? "fm-negative" : ""], text: what === "short" ? this.money(cents) : this.plugin.delta(cents) });
-			row.addEventListener("click", () => this.openMonth(month));
+			row.addEventListener("click", () => this.openMonth(month, "liquidity"));
 		}
 		if (ahead.length > most) this.nothing(panel, `And ${ahead.length - most} more.`);
 	}
@@ -341,14 +341,17 @@ export class Overview {
 		const points = dated.length > 1 ? dated : netWorthEstimate(this.plugin.snapshots("balance"), this.plugin.series()).map((m) => ({ date: m.date, net: m.net, light: false, name: "Estimate" }));
 		if (points.length < 2) return;
 		const first = points[0];
-		const last = points[points.length - 1];
-		const panel = this.panel(grid, "Net worth", `${this.plugin.delta(last.net - first.net)} since ${atLabel(first.date, this.plugin.locale)}`, { label: "Assets and debts", run: () => this.openTab("balance", "dashboard") });
+		// A projection is no change yet.
+		const last = points.filter((p) => p.date <= this.today && !p.light).pop();
+		const panel = this.panel(grid, "Net worth", last && last !== first ? `${this.plugin.delta(last.net - first.net)} since ${atLabel(first.date, this.plugin.locale)}` : "", { label: "Assets and debts", run: () => this.openTab("balance", "dashboard") });
 		const long = points.length > 18;
 		const list: LinePoint[] = points.map((p, i) => ({
 			x: Date.parse(`${p.date}T00:00:00Z`) / 86400000,
 			tick: !long ? shortMonth(p.date.slice(0, 7), true, this.plugin.locale) : i === 0 || points[i - 1].date.slice(0, 4) !== p.date.slice(0, 4) ? p.date.slice(0, 4) : "",
 			values: [p.net],
 			light: p.light,
+			// The estimate leaves out a month it knows too little about.
+			gap: dated.length < 2 && i > 0 && Date.parse(p.date) - Date.parse(points[i - 1].date) > 31 * 86400000,
 			tip: (tip) => {
 				tip.createDiv({ cls: "fm-tip-title", text: atLabel(p.date, this.plugin.locale) });
 				tip.createDiv({ cls: "fm-muted", text: `${p.name}${p.light ? " · projection" : ""}` });
@@ -437,7 +440,7 @@ export class Overview {
 			return monthFlow(this.budgets, to, this.rules) && yearsOf(this.budgets, this.today).includes(to.slice(0, 4)) ? { year: to.slice(0, 4), month: to } : null;
 		};
 		this.tools(tools, lens, other(-1), other(1), "month");
-		chip(tools, "Forecast and actual", "calendar", () => this.openMonth(month));
+		chip(tools, "Forecast and actual", "calendar", () => this.openMonth(month, lens));
 		if (from.problems.length) {
 			const problems = el.createDiv({ cls: "fm-problems" });
 			for (const problem of from.problems) problems.createDiv({ text: problem });

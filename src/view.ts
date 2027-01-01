@@ -51,7 +51,7 @@ import {
 import { budgetActual, checksPass, resultFrom, resultOf, type BankMonth, type BudgetActual, type CategoryRow } from "./bank.ts";
 import { effectsOf, flowOf, hasMore, oneOffsOf, type Effect, type Flow } from "./flows.ts";
 import { bankOf, resultIn, yearBar, yearsShown } from "./year.ts";
-import { chip, iconButton, screenHead, stepper, switcher, type Choice } from "./head.ts";
+import { capital, chip, iconButton, screenHead, stepper, switcher, type Choice } from "./head.ts";
 import { HistoryModal } from "./history-modal.ts";
 import { lineFacts, payment, tag } from "./labels.ts";
 import { isMoved, isSpread, linesBy, paymentFor, sharesBy, type Perspective } from "./covers.ts";
@@ -213,7 +213,7 @@ export class Cockpit {
 		const body = root.createDiv({ cls: "fm-body" });
 		const snapshots = this.plugin.snapshots(this.state.kind);
 		if (!this.plugin.ready) body.createDiv({ cls: "fm-empty", text: "Reading your snapshots…" });
-		else if (this.state.overview) new Overview(this.plugin.app, this.plugin, this.state.nav, (nav) => this.go(nav), (kind, screen) => this.openTab(kind, screen), (month) => this.openMonth(month)).render(body);
+		else if (this.state.overview) new Overview(this.plugin.app, this.plugin, this.state.nav, (nav) => this.go(nav), (kind, screen) => this.openTab(kind, screen), (month, lens) => this.openMonth(month, false, lens)).render(body);
 		else if (this.state.bank) this.bankScreen(body, this.plugin.bankMonths());
 		// Balance notes alone are enough for the assets and debts dashboard: it shows them per position.
 		else if (!snapshots.length && !(this.state.kind === "budget" && this.plugin.bankMonths().length) && !(this.state.kind === "balance" && this.state.screen === "dashboard" && this.plugin.series().length)) this.empty(body);
@@ -227,7 +227,11 @@ export class Cockpit {
 			const same = [...root.querySelectorAll<HTMLButtonElement>(".fm-overview button")].find((b) => nameOf(b) === held && !b.disabled);
 			(same ?? root.querySelector<HTMLElement>(".fm-over-title"))?.focus({ preventScroll: true });
 		}
-		if (hold !== null) [...root.querySelectorAll<HTMLElement>("[data-hold]")].find((el) => el.dataset.hold === hold)?.focus({ preventScroll: true });
+		if (hold !== null) {
+			// At the first or last one its button is off: the title takes over.
+			const same = [...root.querySelectorAll<HTMLElement>("[data-hold]")].find((el) => el.dataset.hold === hold && !((el as HTMLButtonElement).disabled));
+			(same ?? root.querySelector<HTMLElement>(".fm-title"))?.focus({ preventScroll: true });
+		}
 	}
 
 	// --- Header ---
@@ -562,7 +566,7 @@ export class Cockpit {
 			});
 			return;
 		}
-		const top = screenHead(body, this.monthLabel(month), month.complete ? "What the bank says" : "The exports do not cover the whole month yet");
+		const top = screenHead(body, month.period ? capital(this.monthLabel(month)) : month.name, month.complete ? "What the bank says" : "The exports do not cover the whole month yet");
 		if (!month.complete) top.line.createSpan({ cls: "fm-badge is-warning", text: "Incomplete" });
 		this.monthSelect(top.tools, months, month);
 		const at = months.indexOf(month);
@@ -579,7 +583,7 @@ export class Cockpit {
 			setIcon(item.createSpan({ cls: "fm-check-icon", attr: { "aria-hidden": "true" } }), value === true ? "circle-check" : value === false ? "circle-x" : "circle-help");
 			item.createSpan({ text: `${check.label}: ${value === true ? "pass" : value === false ? "fail" : "unknown"}` });
 			// What a check means matters once it does not pass.
-			if (value === false) item.createSpan({ cls: "fm-muted", text: check.hint });
+			if (value !== true) item.createSpan({ cls: "fm-muted", text: check.hint });
 		}
 
 		// Compared with the latest month before it that has a period of its own.
@@ -1105,10 +1109,10 @@ export class Cockpit {
 		return budgetFor(snapshots, today) || !line.length ? today : this.current(line).at;
 	}
 
-	private openMonth(month: string, actual = false): void {
+	private openMonth(month: string, actual = false, perspective = this.state.perspective): void {
 		const { budget: _, ...selected } = this.state.selected;
 		// What really happened is about the bank.
-		this.set({ kind: "budget", overview: false, bank: false, screen: "snapshots", month, actual, selected, ...(actual ? { perspective: "liquidity" as const } : {}) });
+		this.set({ kind: "budget", overview: false, bank: false, screen: "snapshots", month, actual, selected, perspective: actual ? "liquidity" : perspective });
 	}
 
 	/** One month with everything that lands on it: the forecast, its scenarios and what the bank says. */
@@ -1118,7 +1122,7 @@ export class Cockpit {
 		const chosen = snapshots.find((s) => s.path === this.state.selected.budget) ?? null;
 		const perspective = this.state.perspective;
 		const name = atLabel(month, this.plugin.locale);
-		const head = screenHead(body, name, PERSPECTIVES.find((p) => p.id === perspective)?.hint);
+		const head = screenHead(body, capital(name), PERSPECTIVES.find((p) => p.id === perspective)?.hint);
 		switcher(head.tools, "Perspective", PERSPECTIVES, perspective, (id) => this.set({ perspective: id, ...(id === "liquidity" ? {} : { actual: false }) }));
 		const go = (to: string) => this.openMonth(to, this.state.actual && bankOf(this.plugin, to) !== null);
 		const { first, last } = yearsShown(this.plugin);

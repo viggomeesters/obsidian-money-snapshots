@@ -1,11 +1,14 @@
 import { setIcon } from "obsidian";
 
+/** A month as a title: not every language writes it with a capital. */
+export const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
 /** The top of a screen: what it is about at the left, what can be chosen and done at the right. */
 export function screenHead(parent: HTMLElement, title: string, sub = ""): { title: HTMLElement; line: HTMLElement; tools: HTMLElement } {
 	const head = parent.createDiv({ cls: "fm-head" });
 	const words = head.createDiv({ cls: "fm-head-words" });
 	const line = words.createDiv({ cls: "fm-head-line" });
-	const h2 = line.createEl("h2", { cls: "fm-title", text: title.charAt(0).toUpperCase() + title.slice(1), attr: { tabindex: "-1" } });
+	const h2 = line.createEl("h2", { cls: "fm-title", text: title, attr: { tabindex: "-1" } });
 	if (sub) words.createDiv({ cls: "fm-muted", text: sub });
 	return { title: h2, line, tools: head.createDiv({ cls: "fm-tools" }) };
 }

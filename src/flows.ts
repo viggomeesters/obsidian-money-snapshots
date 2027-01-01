@@ -2,7 +2,7 @@
 // (what leaves the bank), costs (what the month really costs) and wealth (what
 // repayment and deposits add to it), per month and per year. Whole cents.
 import { sharesIn } from "./covers.ts";
-import { budgetFor, linesIn, isLoan, isSplit, paymentOf, perMonth, repaymentOf, roleOf, shiftMonth, stepOf, timeline, wearOf, type CategoryRule, type Line, type Snapshot, type Step } from "./model.ts";
+import { budgetFor, dueMonths, linesIn, isLoan, isSplit, paymentOf, perMonth, repaymentOf, roleOf, shiftMonth, stepOf, timeline, wearOf, type CategoryRule, type Line, type Snapshot, type Step } from "./model.ts";
 
 /** What one line does in a month. For anything but income: `cash = cost + wealth - reserve`. */
 export interface Effect {
@@ -210,12 +210,13 @@ export function aheadOf(snapshots: Snapshot[], from: string, months: number, rul
 		if (!flow) return [];
 		const list: Ahead[] = [];
 		for (const { line, step, cash } of flow.effects) {
-			if (!cash || !(line.once || line.every === "year" || line.every === "half-year")) continue;
+			// Without a known month a share of it stands in every month.
+			if (!cash || !(line.once || ((line.every === "year" || line.every === "half-year") && dueMonths(line).length))) continue;
 			list.push({ month, what: line.once ? "once" : "yearly", line, cents: step === "income" ? cash : -cash });
 		}
 		for (const line of flow.snapshot.lines) {
 			const cents = perMonth(line);
-			if (line.stopped === month && !line.once && cents) list.push({ month, what: "stops", line, cents: stepOf(line, rules) === "income" ? -cents : cents });
+			if (line.stopped === month && !line.once && cents && stepOf(line, rules) !== "reserve") list.push({ month, what: "stops", line, cents: stepOf(line, rules) === "income" ? -cents : cents });
 		}
 		list.sort((a, b) => Math.abs(b.cents) - Math.abs(a.cents));
 		return flow.afterFixed < 0 ? [{ month, what: "short", line: null, cents: flow.afterFixed }, ...list] : list;

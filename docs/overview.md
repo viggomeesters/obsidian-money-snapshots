@@ -17,7 +17,7 @@ Below the months is a dashboard:
 - **Coming up**: what stands out in the next six months. A month that is short after fixed costs, one-offs, payments once or twice a year, and lines that stop with what that changes per month.
 - **Net worth**: how it moved over your snapshots of assets and debts.
 
-Every screen has the same top: the title and what it is about at the left, and what you can choose and do there at the right.
+Every screen with something to show has the same top: the title and what it is about at the left, and what you can choose and do there at the right.
 
 ## The year
 
@@ -78,7 +78,7 @@ The choices in the menu also change the later forecasts that hold the same line,
 
 ## Liquidity, costs and basic
 
-The switch at the top of the *Months* tab say how you look at the months. The twelve blocks, the totals, the lines and the scenarios all follow.
+The switch at the top of the *Months* tab says how you look at the months. The twelve blocks, the totals, the lines and the scenarios all follow.
 
 - **Liquidity**: what your bank really receives and pays in the month. A quarterly bill of 300 stands there as 300 in the month it comes and as nothing in the others, so months differ. The actuals stand here.
 - **Costs**: every amount in the month it is for. The same bill is 100 in every month, so months look alike and a change stands out.
