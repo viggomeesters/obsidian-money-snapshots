@@ -146,7 +146,7 @@ const made = await run(async (folder, vault, total) => {
 	await create("budget", "New job", "2025-11", "actual", before(change(summer, { "Salary Robin": 3050, Internet: 39.95, "Health insurance": 302 }), { "health-insurance": early["health-insurance"] }));
 	await create("budget", "After the summer", "2026-09", "actual", summer);
 	await create("budget", "December 2026", "2026-12", "actual", base);
-	const oneOff = [L("Bonus Robin", "Income", 1200, { sort: "Bonus", origin: "Letter from work", checked: "2026-12-10", once: true }), L("Boiler", "Housing", 3200, { unit: "Lake street", sort: "Upkeep", leeway: "fixed", origin: "Quote", checked: "2026-12-10", once: true, paid: true })];
+	const oneOff = [L("Bonus Robin", "Income", 1200, { sort: "Bonus", origin: "Letter from work", checked: "2026-12-10", once: true, covers: "year" }), L("Boiler", "Housing", 3200, { unit: "Lake street", sort: "Upkeep", leeway: "fixed", origin: "Quote", checked: "2026-12-10", once: true, paid: true })];
 	await create("budget", "Second child", "2027-02", "projection", [...second, ...oneOff]);
 	await create("budget", "Both at daycare", "2027-05", "projection", daycare);
 	await create("budget", "Sam back to four days", "2027-02", "scenario", change(second, { "Salary Sam": 2480, Daycare: 620, "Index fund": 400 }));

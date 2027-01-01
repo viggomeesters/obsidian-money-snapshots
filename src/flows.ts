@@ -142,10 +142,10 @@ function moved(effects: Effect[], snapshots: Snapshot[], month: string, rules: C
 		const spread = cost + e.wealth - e.cash;
 		return { ...e, cost, reserve: spread, spread };
 	});
-	for (const { line, cost, snapshot, paidIn } of byKey.values()) {
+	for (const { line, cost, snapshot, paidIn, once } of byKey.values()) {
 		const step = stepOf(line, rules);
 		if (!paidIn || !fits(step) || setAside(line)) continue;
-		here.push({ line: { ...line, cents: 0 }, step, cash: 0, cost, wealth: 0, reserve: cost, spread: cost, elsewhere: { snapshot, paidIn } });
+		here.push({ line: { ...line, cents: 0, once }, step, cash: 0, cost, wealth: 0, reserve: cost, spread: cost, elsewhere: { snapshot, paidIn } });
 	}
 	return here;
 }

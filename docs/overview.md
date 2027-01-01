@@ -34,7 +34,7 @@ A step the month has no lines for is left out. What is left at the end is **Free
 
 ![February 2027 on the Months tab: the year as twelve blocks, the forecast with a scenario and the actual next to it, and the lines with a check box each](images/budget-snapshot.png)
 
-Everything lands on a month. The *Months* tab shows the year as twelve blocks, January to December, each with what the forecast leaves after fixed costs. Two buttons above it choose between [liquidity and costs](#liquidity-and-costs-per-month). Under *Liquidity* a check mark gives what it really was. Below it is the open month, with:
+Everything lands on a month. The *Months* tab shows the year as twelve blocks, January to December, each with what the forecast leaves after fixed costs. Three buttons above it choose between [liquidity, costs and basic](#liquidity-costs-and-basic). Under *Liquidity* a check mark gives what it really was. Below it is the open month, with:
 
 - **Forecast**: what you expect. One forecast counts per month. A month without its own carries on from the one before; *Forecast for this month only* makes it one, and the months after then follow that new one.
 - **Scenario**: pick one from the menu, or make a new one: as many as you like, each a copy you can change freely. They count nowhere and show the difference with the forecast. *Make this the forecast* swaps the two.
@@ -67,14 +67,15 @@ The check box works on this forecast only; after a stop it lets the line count a
 
 The choices in the menu also change the later forecasts that hold the same line, by key and name; confirmed ones stay as they were.
 
-## Liquidity and costs per month
+## Liquidity, costs and basic
 
-The two buttons at the top of the *Months* tab say how you look at the months. The twelve blocks, the totals, the lines and the scenarios all follow.
+The three buttons at the top of the *Months* tab say how you look at the months. The twelve blocks, the totals, the lines and the scenarios all follow.
 
 - **Liquidity**: what your bank really receives and pays in the month. A quarterly bill of 300 stands there as 300 in the month it comes and as nothing in the others, so months differ. The actuals stand here.
 - **Costs**: every amount in the month it is for. The same bill is 100 in every month, so months look alike and a change stands out.
+- **Basic**: the usual month. The same as *Costs*, without anything that is a one-off.
 
-Both hold the same lines, income and repayment included; only the month differs. (The *Costs* of the overview go one step further: no repayment, and upkeep and wear in it.)
+*Liquidity* and *Costs* hold the same lines, income and repayment included; only the month differs. (The *Costs* of the overview go one step further: no repayment, and upkeep and wear in it.)
 
 A line that is paid per quarter, half-year or year is spread by itself: **Paid** says how often, and its amount is that of one payment. When a payment is for other months than the one it is paid in, say so under *Edit* → **Is for**:
 
@@ -83,10 +84,12 @@ A line that is paid per quarter, half-year or year is spread by itself: **Paid**
 | The month before | A mortgage that is collected on the first of the next month. |
 | The month after | An allowance or a daycare bill that comes ahead. |
 | The quarter before | Child benefit that is paid once the quarter is over. |
-| The whole calendar year | A tax refund for 2027 that is paid in ten parts from March on. |
+| The whole calendar year | A tax refund for 2027 that is paid in ten parts from March on, or a yearly bonus. |
 | Other months | A first payment for the middle of January to the end of February: `2027-01-15 to 2027-02-28`. |
 
 Under *Costs* the payment then counts in those months. It looks like any other line: when something is paid stands under *Liquidity* and in the details of the line. The check box switches the cost of the month on screen, *Edit* and the menu work on the month it is paid in. A payment for several months, such as a quarter, is switched off under *Liquidity*. A scenario counts as if its changes hold for those payments too. The payment before the first one that says so counts in its own month, so nothing counts twice or falls out.
+
+A one-off for several months, such as a bonus for the year, is no one-off under *Costs*: it stands in its category with its share per month. Under *Liquidity* it stands in the block *One-off* in the month it is paid.
 
 A payment is found up to two years after the month it is for. With months of your own every payment of the line goes to those months. Let the line stop after its last payment, or later payments go there too.
 

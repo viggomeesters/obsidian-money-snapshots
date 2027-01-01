@@ -59,7 +59,7 @@ The *Overview* tab brings it together: liquidity, costs and wealth. Under it Mon
 - **You see what is left, in steps.** After fixed costs, after living, and free; next to it what the month really costs, and what it adds to what you own.
 - **You see where the money goes.** Income, fixed costs, savings and what is left for living, per month, with a list of what changed since the previous snapshot.
 - **You can plan ahead.** Every month has a forecast, with as many scenarios next to it as you like. Switch a line off for one month, compare, and make the scenario you choose the forecast.
-- **You see each month in two ways.** *Liquidity* is what the bank really pays and receives; *Costs* puts every amount in the month it is for, so a yearly bill or a late first payment does not make one month look bad.
+- **You see each month in three ways.** *Liquidity* is what the bank really pays and receives; *Basic* is the usual month without one-offs; *Costs* puts every amount in the month it is for, so a yearly bill or a late first payment does not make one month look bad.
 - **You do it once per change.** A snapshot counts until the next one starts, and a new one begins as a copy of the last, so you only change what differs.
 - **It stays yours.** Every snapshot is an ordinary note with a table. You can read and edit it without this plugin, and nothing leaves your vault.
 
@@ -91,7 +91,7 @@ A snapshot is one Markdown note with a `finance` property and a table of lines; 
 
 ## Status and privacy
 
-The latest release is 0.9.0. See the [changelog](CHANGELOG.md). Tested on desktop (Linux), not yet on mobile.
+The latest release is 0.10.0. See the [changelog](CHANGELOG.md). Tested on desktop (Linux), not yet on mobile.
 
 Money Snapshots reads the notes in your vault with a snapshot category (`finance-budget`, `finance-balance`, `finance-series`) or a `finance` property (bank months only ever read), and to find them it goes through the list of your Markdown notes. It makes new snapshot notes in the folders you chose and changes a snapshot note, wherever it lives, only when you edit it in the cockpit, through Obsidian's own file API. It also reads `.bubble-vault/profile.toml` when the vault has one, looks through the file list for the vault's status view, and on desktop puts a Finder link with the vault's folder on your disk in a new snapshot note, as other Bubble Vault events have (a profile setting can turn it off). It makes no network requests, collects nothing and has no telemetry.
 

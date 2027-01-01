@@ -52,7 +52,7 @@ import { effectsOf, flowOf, hasMore, oneOffsOf, type Effect, type Flow } from ".
 import { bankOf, resultIn, yearBar } from "./year.ts";
 import { HistoryModal } from "./history-modal.ts";
 import { lineTags, payment, tag } from "./labels.ts";
-import { isMoved, linesBy, paymentFor, sharesIn, type Perspective } from "./covers.ts";
+import { isMoved, isSpread, linesBy, paymentFor, sharesBy, type Perspective } from "./covers.ts";
 import { HOME, Overview, parseNav, type Nav } from "./overview.ts";
 import { bankFolder } from "./config.ts";
 import type MoneySnapshots from "./main.ts";
@@ -79,6 +79,7 @@ const TYPE_LABEL: Record<PositionType, string> = { asset: "Assets", debt: "Debts
 const PERSPECTIVES: { id: Perspective; label: string; sub: string; icon: string }[] = [
 	{ id: "liquidity", label: "Liquidity", sub: "When the bank pays", icon: "landmark" },
 	{ id: "costs", label: "Costs", sub: "The month it is for", icon: "scale" },
+	{ id: "basic", label: "Basic", sub: "Without one-offs", icon: "calendar" },
 ];
 
 /** Where a line that is for other months is paid. */
@@ -117,7 +118,7 @@ interface State {
 	month: string | null;
 	/** True while the actuals of the month are open instead of a forecast. */
 	actual: boolean;
-	/** How the months are looked at: by what the bank pays in them, or by what is for them. */
+	/** How the months are looked at: by what the bank pays in them, by what is for them, or by the usual month. */
 	perspective: Perspective;
 }
 
@@ -337,7 +338,7 @@ export class Cockpit {
 			const once = effects.reduce((t, e) => (e.step === step && e.line.once ? t + e.cash : t), 0);
 			const parts = byCategory(lines, categoryOrder(lines.map((l) => l.category), rules)).flatMap((g) => {
 				const colour = step === "fixed" ? this.categoryColour(g.category) : undefined;
-				const units = byUnit(g.lines);
+				const units = step === "income" ? [{ unit: "", lines: g.lines }] : byUnit(g.lines);
 				const named = units.filter((u) => u.unit).length;
 				return units.map((u) => ({ id: `${g.category}|${u.unit}`.toLowerCase(), label: named && (u.unit || units.length > 1) ? `${g.category} · ${u.unit || "other"}` : g.category || "No category", cents: u.lines.reduce((t, l) => t + l.cents, 0), sign, colour }));
 			});
@@ -1119,13 +1120,13 @@ export class Cockpit {
 		const month = this.monthShown(snapshots);
 		const chosen = snapshots.find((s) => s.path === this.state.selected.budget) ?? null;
 		const perspective = this.state.perspective;
-		const choice = body.createDiv({ cls: "fm-perspectives", attr: { role: "group", "aria-label": "Perspective" } });
+		const choice = body.createDiv({ cls: "fm-perspectives", attr: { role: "group" } });
 		for (const { id, label, sub, icon } of PERSPECTIVES) {
 			const button = choice.createEl("button", { cls: ["fm-perspective", id === perspective ? "is-active" : ""], attr: { type: "button", "aria-pressed": String(id === perspective), "data-hold": `perspective ${id}` } });
 			setIcon(button.createSpan({ cls: "fm-perspective-icon", attr: { "aria-hidden": "true" } }), icon);
 			button.createSpan({ cls: "fm-perspective-name", text: label });
 			button.createSpan({ cls: "fm-perspective-sub", text: sub });
-			button.addEventListener("click", () => this.set({ perspective: id, ...(id === "costs" ? { actual: false } : {}) }));
+			button.addEventListener("click", () => this.set({ perspective: id, ...(id === "liquidity" ? {} : { actual: false }) }));
 		}
 		yearBar(body, this.plugin, month.slice(0, 4), month, (to) => this.openMonth(to, this.state.actual && bankOf(this.plugin, to) !== null), (year) => this.openMonth(`${year}${month.slice(4)}`), perspective);
 
@@ -1292,7 +1293,7 @@ export class Cockpit {
 		const compared = month ? comparedWith(selected, month, snapshots) : null;
 		const before = month === null ? previousOf(selected, snapshots) : (compared?.snapshot ?? null);
 		const perspective = this.state.perspective;
-		const shares = kind === "budget" && perspective === "costs" ? sharesIn(snapshots, at, selected) : null;
+		const shares = kind === "budget" && perspective !== "liquidity" ? sharesBy(perspective, snapshots, at, selected) : null;
 		const now = shares ? shares.map((s) => s.line) : linesIn(selected, at);
 		const earlier = compared ? linesBy(perspective, snapshots, compared.month, compared.snapshot) : (before?.lines ?? []);
 		// The totals of an incomplete snapshot miss lines, so only its lines are compared.
@@ -1333,7 +1334,9 @@ export class Cockpit {
 			add.addEventListener("click", () => new LineModal(this.plugin.app, this.plugin, selected, null, preset).open());
 			// What has stopped is out of the way until asked for.
 			const ended = kind === "budget" ? items.filter((l) => hasStopped(l, at) && !elsewhere.has(l.key)) : [];
-			const units = byUnit(items.filter((l) => !ended.includes(l)));
+			const live = items.filter((l) => !ended.includes(l));
+			// Income is one list: which home an allowance is for hardly matters.
+			const units = preset.category !== undefined && roleOf(preset.category, rules) === "income" ? [{ unit: "", lines: live }] : byUnit(live);
 			for (const part of units) {
 				// One sum per home, as soon as a line says which home it belongs to.
 				if (kind === "budget" && (units.length > 1 || part.unit)) {
@@ -1358,7 +1361,13 @@ export class Cockpit {
 			}
 		};
 		// A line that takes no part in the month stays where it is, so it can be switched on again.
-		const own = linesOf(selected, at);
+		// A one-off is out of the usual month, and out of the costs of a month it is not for.
+		const away = (l: Line) => {
+			if (!shares || !l.once) return false;
+			const share = shares.find((s) => s.line.key === l.key);
+			return perspective === "basic" || (share ? share.moved && !share.paidIn : isSpread(l, at));
+		};
+		const own = linesOf(selected, at).filter((l) => !away(l));
 		// A line for other months stands here as it is paid, perhaps only on the forecast of another month.
 		const paidLines = new Map<string, Line>();
 		for (const { line, snapshot, paidIn } of shares ?? [])
@@ -1508,7 +1517,9 @@ export class Cockpit {
 		lineTags(cell, line, this.plugin.locale, costs ? null : hasStopped(line, month) ? undefined : payment(line, (cents) => this.plugin.money(cents), this.plugin.locale));
 		// One-offs of every category stand together.
 		if (line.once && line.category) tag(cell, line.category);
-		if (line.once && line.unit) tag(cell, line.unit, "", "house");
+		// Without a heading per home the line says it, unless its name or type does already.
+		const unit = line.unit ?? "";
+		if (unit && (line.once || roleOf(line.category, this.plugin.settings.categories) === "income") && ![main, product, line.sort ?? ""].some((s) => s.toLowerCase().includes(unit.toLowerCase()))) tag(cell, unit, "", "house");
 		if (skipped) tag(cell, "Not this month");
 		if (stepOf(line, this.plugin.settings.categories) === "reserve") tag(cell, "Not paid yet", "is-rhythm");
 	}
@@ -1582,7 +1593,7 @@ export class FinanceView extends ItemView {
 		if (raw.screen === "dashboard" || raw.screen === "snapshots") this.cockpit.state.screen = raw.screen;
 		if (typeof raw.position === "string") this.cockpit.state.position = raw.position;
 		if ("actual" in raw) this.cockpit.state.actual = raw.actual === true;
-		if (raw.perspective === "liquidity" || raw.perspective === "costs") this.cockpit.state.perspective = raw.perspective;
+		if (raw.perspective === "liquidity" || raw.perspective === "costs" || raw.perspective === "basic") this.cockpit.state.perspective = raw.perspective;
 		// What really happened is about the bank.
 		if (this.cockpit.state.actual) this.cockpit.state.perspective = "liquidity";
 		if (typeof raw.bank === "boolean") this.cockpit.state.bank = raw.bank;
