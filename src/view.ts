@@ -1,4 +1,4 @@
-import { ItemView, Menu, Notice, setIcon, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
+import { ItemView, Menu, setIcon, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import { colourClass, legend, lineChart, stackedBars, tipRow, type Bar, type LinePoint } from "./charts.ts";
 import { LineModal, NewSnapshotModal } from "./modals.ts";
 import {
@@ -22,14 +22,13 @@ import {
 	hasStopped,
 	laterWith,
 	linesIn,
+	overMonths,
 	linesOf,
 	comparedWith,
 	takesPart,
 	withMonth,
 	forecastsOf,
 	nextMonth,
-	parseAmount,
-	storeAmount,
 	parseKind,
 	positionTrends,
 	previousOf,
@@ -75,6 +74,9 @@ const SCREENS: Record<Kind, { id: Screen; label: string; icon: string }[]> = {
 
 const ROLE_LABEL: Record<Role, string> = { income: "Income", expense: "Fixed costs", savings: "Savings", living: "Living budget" };
 const TYPE_LABEL: Record<PositionType, string> = { asset: "Assets", debt: "Debts" };
+
+type Period = "month" | "quarter" | "year";
+const PERIODS: Record<Period, { label: string; months: number }> = { month: { label: "Per month", months: 1 }, quarter: { label: "Per quarter", months: 3 }, year: { label: "Per year", months: 12 } };
 
 /** How many snapshots stand side by side. */
 const COMPARE = 6;
@@ -181,21 +183,13 @@ export class Cockpit {
 		return active ? nameOf(active) : null;
 	}
 
-	/** True while the old screen is removed: a field that loses focus then is not saved. */
-	private drawing = false;
-
 	render(): void {
 		const root = this.root;
-		// An amount being typed survives a redraw: its field, text and cursor come back.
-		const active = root.querySelector<HTMLInputElement>("input[data-focus]:focus");
-		const typing = active ? { id: active.dataset.focus, value: active.value, start: active.selectionStart, end: active.selectionEnd } : null;
 		const held = this.heldButton();
 		const hold = root.querySelector<HTMLElement>("[data-hold]:focus")?.dataset.hold ?? null;
 		const onTitle = root.querySelector(".fm-over-title:focus") !== null;
 		const scroll = root.scrollTop;
-		this.drawing = true;
 		root.empty();
-		this.drawing = false;
 		root.addClass("fm-cockpit");
 		this.header(root);
 		const body = root.createDiv({ cls: "fm-body" });
@@ -216,14 +210,6 @@ export class Cockpit {
 			(same ?? root.querySelector<HTMLElement>(".fm-over-title"))?.focus({ preventScroll: true });
 		}
 		if (hold !== null) [...root.querySelectorAll<HTMLElement>("[data-hold]")].find((el) => el.dataset.hold === hold)?.focus({ preventScroll: true });
-		if (typing) {
-			const input = [...root.querySelectorAll<HTMLInputElement>("input[data-focus]")].find((i) => i.dataset.focus === typing.id);
-			if (input) {
-				input.value = typing.value;
-				input.focus();
-				input.setSelectionRange(typing.start, typing.end);
-			}
-		}
 	}
 
 	// --- Header ---
@@ -319,6 +305,8 @@ export class Cockpit {
 		if (under && sub) under.createSpan({ cls: "fm-card-sub fm-muted", text: sub });
 	}
 
+	/** What the amounts of a forecast are per; it opens on the month. */
+	private period: Period = "month";
 	/** The total whose calculation is open. */
 	private calculation: Total | null = null;
 	/** The categories whose stopped lines are shown. */
@@ -1120,8 +1108,10 @@ export class Cockpit {
 		const loose = chosen && !chosen.at ? chosen : null;
 		const shown = loose ?? (chosen && (chosen.path === counts?.path || others.includes(chosen)) ? chosen : (counts ?? others[0] ?? null));
 		const onActual = this.state.actual && !loose;
-		const left = (s: Snapshot) => flowOf(effectsOf(linesIn(s, month), rules)).afterFixed;
+		// Per month, as the lines below; only what really happened is compared with what the bank was to pay.
+		const left = (s: Snapshot) => flowOf(effectsOf(overMonths(linesIn(s, month), 1), rules)).afterFixed;
 		const base = counts ? left(counts) : null;
+		const paid = counts ? flowOf(effectsOf(linesIn(counts, month), rules)).afterFixed : null;
 
 		const row = top.createDiv({ cls: "fm-variants", attr: { role: "group" } });
 		const tile = (label: string, title: string, cents: number | null, delta: number | null, note: string, active: boolean, cls: string, run: () => void) => {
@@ -1134,9 +1124,9 @@ export class Cockpit {
 			el.addEventListener("click", run);
 		};
 		const show = (s: Snapshot) => this.set({ month, actual: false, selected: { ...this.state.selected, budget: s.path } });
-		if (counts) tile(this.kindOf(counts, month), counts.at === month ? "" : `From ${atLabel(counts.at, this.plugin.locale)}`, left(counts), null, "", !onActual && shown?.path === counts.path, "", () => show(counts));
+		if (counts) tile(this.kindOf(counts, month), counts.at === month ? "" : `From ${atLabel(counts.at, this.plugin.locale)}`, left(counts), null, this.period === "month" ? "" : "Per month", !onActual && shown?.path === counts.path, "", () => show(counts));
 		const passed = month < dateKey(new Date()).slice(0, 7);
-		if (bank || passed || onActual) tile("Actual", "", result?.afterFixed ?? null, result && result.afterFixed !== null && base !== null && bank?.complete ? result.afterFixed - base : null, bank ? (bank.complete ? "" : "Month not complete") : "No bank export", onActual, bank ? "is-actual" : "is-actual is-none", () => this.openMonth(month, true));
+		if (bank || passed || onActual) tile("Actual", "", result?.afterFixed ?? null, result && result.afterFixed !== null && paid !== null && paid === base && bank?.complete ? result.afterFixed - paid : null, bank ? (bank.complete ? "" : "Month not complete") : "No bank export", onActual, bank ? "is-actual" : "is-actual is-none", () => this.openMonth(month, true));
 		const add = () => this.newSnapshot(counts ? (shown && !loose ? shown : counts) : (shown ?? this.latest(snapshots, month)), month, counts !== null);
 		if (!counts && !others.length) {
 			const button = row.createEl("button", { cls: "fm-variant is-new", attr: { type: "button" } });
@@ -1153,6 +1143,7 @@ export class Cockpit {
 			if (other) {
 				button.createSpan({ cls: ["fm-variant-value", left(other) < 0 ? "fm-negative" : ""], text: this.plugin.money(left(other)) });
 				button.createSpan({ cls: "fm-variant-name", text: other.name });
+				if (this.period !== "month") button.createSpan({ cls: "fm-variant-note fm-muted", text: "Per month" });
 				if (base !== null && !other.partial && left(other) !== base) this.deltaEl(button.createSpan({ cls: "fm-variant-note" }), left(other) - base, "up");
 			} else button.createSpan({ cls: "fm-variant-choose", text: others.length ? `Choose from ${others.length}` : "Add one" });
 			button.addEventListener("click", () => {
@@ -1167,7 +1158,7 @@ export class Cockpit {
 		}
 
 		if (onActual) this.actualPanel(body, snapshots, month, bank);
-		else if (shown) this.snapshotPanel(body, shown, snapshots, loose ? "" : month, counts, this.aboutForecast(shown, loose ? "" : month, counts));
+		else if (shown) this.snapshotPanel(body, shown, snapshots, loose ? "" : month, counts);
 		else {
 			const el = body.createDiv({ cls: "fm-empty" });
 			el.createDiv({ cls: "fm-empty-title", text: `No forecast for ${name} yet` });
@@ -1188,12 +1179,6 @@ export class Cockpit {
 		// Confirmed says something about its own month; what carries on after it is expected.
 		const kind = snapshot.status === "scenario" ? "Scenario" : snapshot.status === "projection" || snapshot.at !== month ? "Forecast" : "Forecast, confirmed";
 		return snapshot.partial ? `${kind}, incomplete` : kind;
-	}
-
-	/** Only what the reader has to know before changing an amount. */
-	private aboutForecast(shown: Snapshot, month: string, counts: Snapshot | null): string {
-		if (!month || shown.path !== counts?.path || shown.at === month) return "";
-		return `An amount you change here changes every month since ${atLabel(shown.at, this.plugin.locale)}.`;
 	}
 
 	/** What the bank says about the month, next to the forecast that counts in it. */
@@ -1250,7 +1235,7 @@ export class Cockpit {
 	}
 
 	/** One snapshot: its totals and every line. `month` is null for assets and debts and empty for a budget without one. */
-	private snapshotPanel(body: HTMLElement, selected: Snapshot, snapshots: Snapshot[], month: string | null, counts: Snapshot | null, about: string): void {
+	private snapshotPanel(body: HTMLElement, selected: Snapshot, snapshots: Snapshot[], month: string | null, counts: Snapshot | null, about = ""): void {
 		const kind = selected.kind;
 		const rules = this.plugin.settings.categories;
 		const panel = body.createDiv({ cls: "fm-section" });
@@ -1279,10 +1264,23 @@ export class Cockpit {
 		const at = month || selected.at;
 		const compared = month ? comparedWith(selected, month, snapshots) : null;
 		const before = month === null ? previousOf(selected, snapshots) : (compared?.snapshot ?? null);
-		const earlier = compared?.lines ?? before?.lines ?? [];
-		const now = linesIn(selected, at);
+		const months = PERIODS[this.period].months;
+		const over = (list: Line[]) => (kind === "budget" ? overMonths(list, months) : list);
+		const earlier = over(compared?.lines ?? before?.lines ?? []);
+		const paid = linesIn(selected, at);
+		const now = over(paid);
 		// The totals of an incomplete snapshot miss lines, so only its lines are compared.
 		const whole = !selected.partial;
+		if (kind === "budget") {
+			const choice = panel.createDiv({ cls: "fm-screens", attr: { role: "group", "aria-label": "Amounts" } });
+			for (const period of Object.keys(PERIODS) as Period[]) {
+				const button = choice.createEl("button", { cls: ["fm-screen", period === this.period ? "is-active" : ""], text: PERIODS[period].label, attr: { type: "button", "aria-pressed": String(period === this.period), "data-hold": `period ${period}` } });
+				button.addEventListener("click", () => {
+					this.period = period;
+					this.render();
+				});
+			}
+		}
 		const cards = panel.createDiv({ cls: "fm-cards is-compact" });
 		if (kind === "budget") {
 			const effects = effectsOf(now, rules);
@@ -1290,6 +1288,9 @@ export class Cockpit {
 			const versus = !before ? "" : !compared ? before.name : compared.month === month ? "the forecast" : atLabel(compared.month, this.plugin.locale);
 			const flow = flowOf(effects);
 			this.flowCards(cards, flow, was ? flowOf(was) : null, was ? `vs ${versus}` : undefined, true);
+			// The twelve months and the actuals go by what the bank pays in the month itself.
+			const bank = flowOf(effectsOf(paid, rules)).afterFixed;
+			if (at && months === 1 && bank !== flow.afterFixed) panel.createDiv({ cls: "fm-muted fm-versus", text: `At the bank in ${atLabel(at, this.plugin.locale)}: ${this.plugin.money(bank)} left after fixed costs` });
 			if (this.calculation && (["afterFixed", "income", "fixed"].includes(this.calculation) || (hasMore(flow) && (this.calculation === "free" || flow[this.calculation])))) this.receipt(panel, this.calculation, effects, was, versus);
 		} else {
 			const t = balanceTotals(selected.lines);
@@ -1301,9 +1302,9 @@ export class Cockpit {
 		if (before && kind === "balance") panel.createDiv({ cls: "fm-muted fm-versus", text: `vs ${before.name}` });
 
 		const old = new Map(earlier.map((l) => [l.key, l]));
-		// What each line pays in the month: nothing when it takes no part or is not due.
-		const pays = new Map(now.map((l) => [l.key, l.cents]));
-		const sumOf = (items: Line[]) => items.reduce((t, l) => t + (pays.get(l.key) ?? 0), 0);
+		// What each line comes to: nothing when it takes no part in the month.
+		const sums = new Map(now.map((l) => [l.key, l.cents]));
+		const sumOf = (items: Line[]) => items.reduce((t, l) => t + (sums.get(l.key) ?? 0), 0);
 		const lines = panel.createDiv({ cls: "fm-lines" });
 		const groupEl = (label: string, sub: string, cents: number, preset: { category?: string; type?: PositionType }, items: Line[], sense: Sense, colour?: string) => {
 			const group = lines.createDiv({ cls: "fm-group" });
@@ -1328,7 +1329,7 @@ export class Cockpit {
 					home.createSpan({ text: part.unit || "Other" });
 					sub.createSpan({ cls: "fm-group-sum", text: this.plugin.money(sumOf(part.lines)) });
 				}
-				for (const line of part.lines) this.lineRow(group, selected, line, old.get(line.key) ?? null, !!before, sense, at, pays.get(line.key) ?? 0);
+				for (const line of part.lines) this.lineRow(group, selected, line, old.get(line.key) ?? null, !!before, sense, at);
 			}
 			if (ended.length) {
 				const shown = this.showStopped.has(label);
@@ -1339,7 +1340,7 @@ export class Cockpit {
 					if (!this.showStopped.delete(label)) this.showStopped.add(label);
 					this.render();
 				});
-				if (shown) for (const line of ended) this.lineRow(group, selected, line, null, false, sense, at, 0);
+				if (shown) for (const line of ended) this.lineRow(group, selected, line, null, false, sense, at);
 			}
 		};
 		// A line that takes no part in the month stays where it is, so it can be switched on again.
@@ -1373,20 +1374,20 @@ export class Cockpit {
 		}
 	}
 
-	private lineRow(parent: HTMLElement, snapshot: Snapshot, line: Line, before: Line | null, compared: boolean, sense: Sense, month: string, pays: number): void {
+	private lineRow(parent: HTMLElement, snapshot: Snapshot, line: Line, before: Line | null, compared: boolean, sense: Sense, month: string): void {
 		const budget = snapshot.kind === "budget";
 		const stopped = budget && hasStopped(line, month);
 		const on = !budget || takesPart(line, month);
-		const row = parent.createDiv({ cls: ["fm-line-row", budget ? "has-check" : "", on ? "" : "is-off", budget && on && line.every && !pays ? "is-not-due" : ""] });
+		const row = parent.createDiv({ cls: ["fm-line-row", budget ? "has-check" : "", on ? "" : "is-off"] });
 		if (budget) {
 			const check = row.createEl("input", { attr: { type: "checkbox", "aria-label": month ? `${line.label} takes part in ${atLabel(month, this.plugin.locale)}` : line.label, "data-hold": `check ${line.key}` } });
 			check.checked = on;
 			check.disabled = !month;
 			check.addEventListener("change", () => void this.plugin.editLines(snapshot.path, (lines) => lines.map((l) => (l.key === line.key ? withMonth(l, month, check.checked) : l))));
 		}
-		// The line as it is by then: an amount may have been typed since this row was drawn.
-		const edit = () => void this.plugin.lineNow(snapshot, line).then((now) => new LineModal(this.plugin.app, this.plugin, snapshot, now).open());
-		if (budget) this.lineName(row, snapshot, line, !on && !stopped);
+		// The line as it is by then: it may have been changed since this row was drawn.
+		const edit = () => void this.plugin.lineNow(snapshot, line).then((now) => new LineModal(this.plugin.app, this.plugin, snapshot, now, {}, month).open());
+		if (budget) this.lineName(row, snapshot, line, !on && !stopped, month);
 		else {
 			const name = row.createEl("button", { cls: "fm-line-name", attr: { type: "button" } });
 			name.createSpan({ text: line.label });
@@ -1395,48 +1396,11 @@ export class Cockpit {
 			name.addEventListener("click", edit);
 		}
 		const delta = row.createDiv({ cls: "fm-line-delta" });
+		const cents = budget ? overMonths([line], PERIODS[this.period].months)[0].cents : line.cents;
 		if (!on) delta.empty();
 		else if (compared && !before) tag(delta, "New", "is-new");
-		else if (before && before.cents !== (budget ? pays : line.cents)) this.deltaEl(delta, (budget ? pays : line.cents) - before.cents, sense);
-		const input = row.createEl("input", { cls: "fm-amount", attr: { type: "text", inputmode: "decimal", "aria-label": `Amount of ${line.label}` } });
-		const shown = this.plugin.money(line.cents);
-		input.value = shown;
-		input.dataset.focus = `${snapshot.path}|${line.key}`;
-		// The field shows the amount as money and is edited as a plain number, which reads the same in every language.
-		const plain = storeAmount(line.cents);
-		input.addEventListener("focus", () => {
-			if (input.value === shown) input.value = plain;
-			input.select();
-		});
-		input.addEventListener("keydown", (event) => {
-			// Enter saves and moves to the next amount, as in a spreadsheet.
-			if (event.key === "Enter") {
-				event.preventDefault();
-				const all = [...this.root.querySelectorAll<HTMLInputElement>("input.fm-amount")];
-				const next = all[all.indexOf(input) + 1];
-				if (next) next.focus();
-				else input.blur();
-			}
-			if (event.key === "Escape") {
-				input.value = shown;
-				input.blur();
-			}
-		});
-		// Saved when the field is left, by what it holds: a redraw while typing loses nothing.
-		input.addEventListener("blur", () => {
-			if (this.drawing || !input.isConnected) return;
-			const typed = input.value;
-			input.value = shown;
-			if (typed === shown || typed === plain) return;
-			const cents = parseAmount(typed);
-			if (cents === null) {
-				new Notice("That amount is not a number.");
-				return;
-			}
-			if (cents === line.cents) return;
-			input.value = this.plugin.money(cents);
-			void this.plugin.editLines(snapshot.path, (lines) => lines.map((l) => (l.key === line.key ? { ...l, cents } : l)));
-		});
+		else if (before && before.cents !== cents) this.deltaEl(delta, cents - before.cents, sense);
+		row.createDiv({ cls: "fm-amount", text: this.plugin.money(cents) });
 		const more = row.createEl("button", { cls: "fm-icon-button", attr: { type: "button", "aria-label": `More for ${line.label}` } });
 		setIcon(more, "more-horizontal");
 		more.addEventListener("click", (event) => {
@@ -1445,7 +1409,7 @@ export class Cockpit {
 			if (snapshot.kind === "budget") this.fromHere(menu, snapshot, line, month, stopped);
 			menu.addItem((item) =>
 				item
-					.setTitle(snapshot.kind === "budget" ? "Remove from this forecast" : "Remove from this snapshot")
+					.setTitle(!budget ? "Remove from this snapshot" : month && month !== snapshot.at ? `Remove from ${atLabel(snapshot.at, this.plugin.locale)} on` : "Remove from this forecast")
 					.setIcon("trash-2")
 					.onClick(() => void this.plugin.editLines(snapshot.path, (lines) => lines.filter((l) => l.key !== line.key), `${line.label}: removed`)),
 			);
@@ -1454,11 +1418,11 @@ export class Cockpit {
 	}
 
 	/** Who, what and which labels: `Fastline · Internet · Fiber 1000`. The name opens the line with its history, the type the history of everything like it. */
-	private lineName(row: HTMLElement, snapshot: Snapshot, line: Line, skipped: boolean): void {
+	private lineName(row: HTMLElement, snapshot: Snapshot, line: Line, skipped: boolean, month: string): void {
 		const cell = row.createDiv({ cls: "fm-line-words" });
 		const product = shortName(line);
 		const main = line.provider || product;
-		const history = (single: boolean) => () => void this.plugin.lineNow(snapshot, line).then((now) => new HistoryModal(this.plugin.app, this.plugin, snapshot, now, single).open());
+		const history = (single: boolean) => () => void this.plugin.lineNow(snapshot, line).then((now) => new HistoryModal(this.plugin.app, this.plugin, snapshot, now, single, month).open());
 		const name = cell.createEl("button", { cls: "fm-line-name", text: main, attr: { type: "button", "aria-label": `${lineTitle(line)}: details and history`, "data-hold": `line ${line.key}` } });
 		name.addEventListener("click", history(true));
 		const said = [main, line.sort ?? ""].map((s) => s.toLowerCase());

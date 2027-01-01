@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { budgetActual, resultFrom, resultOf, toBankMonth } from "../src/bank.ts";
 import { checkState, effectsOf, flowOf, labelGaps, monthFlow, needsSplit, sourceParts, yearFlow, yearSpan, yearsOf, type Flow } from "../src/flows.ts";
-import { budgetTotals, byUnit, comparedWith, compareRows, DEFAULT_CATEGORIES, forecastsOf, laterWith, linesFor, linesIn, linesOf, newTable, parseLines, priorLines, repaymentOf, stepOf, toSnapshot, totalProperties, withMonth, writeLines, type Line, type Snapshot } from "../src/model.ts";
+import { budgetTotals, byUnit, changesByMonth, comparedWith, compareRows, DEFAULT_CATEGORIES, forecastsOf, laterWith, linesFor, linesIn, linesOf, newTable, overMonths, parseLines, planLineChange, priorLines, repaymentOf, stepOf, toSnapshot, totalProperties, withMonth, writeLines, type Line, type Snapshot } from "../src/model.ts";
 
 const RULES = DEFAULT_CATEGORIES;
 const line = (key: string, category: string, cents: number, extra: Partial<Line> = {}): Line => ({ key, label: key, category, type: "asset", owner: "", cents, note: "", cells: [], ...extra });
@@ -381,4 +381,93 @@ test("a bank line follows the forecast of its category, also when that line skip
 	assert.equal(actual(snap("2027-01", [...base, { ...food, skipped: "2027-01" }]), "2027-01", "| Shop | Health | 600.00 |  |  |\n")?.fixed, 0);
 	// Upkeep that reached the bank is a cost that was paid, whatever else its category holds.
 	assert.equal(actual(snap("2027-01", [...base, line("fuel", "Transport", 15000, { leeway: "target" }), line("car", "Transport", 5000, { sort: "Upkeep" })]), "2027-01", "| Garage | Transport | 500.00 |  | car |\n")?.fixed, 50000);
+});
+
+const planned = (all: Snapshot[], key: string, change: Partial<Line>, from: string, opened?: Line) => {
+	const plan = planLineChange(all, key, change, from, RULES, opened);
+	if (typeof plan === "string") throw new Error(plan);
+	return { base: plan.base.at, create: plan.create, later: plan.later.map((l) => [l.snapshot.at, l.change]), keeps: plan.keeps };
+};
+
+test("a change from the month a forecast starts in, followed by the later ones that had the same", () => {
+	const gym = (cents: number) => [line("gym", "Health", cents)];
+	const all = [
+		snap("2026-12", gym(3000)),
+		snap("2027-01", gym(3000), { status: "projection" }),
+		snap("2027-02", gym(3000), { status: "projection" }),
+		snap("2027-03", gym(3000), { status: "scenario", path: "s.md" }),
+		snap("2027-04", gym(4000), { status: "projection" }),
+		snap("2027-05", gym(3000), { status: "projection" }),
+	];
+	assert.deepEqual(planned(all, "gym", { cents: 3500 }, "2027-01"), { base: "2027-01", create: null, later: [["2027-02", { cents: 3500 }]], keeps: "2027-04" });
+	// Each part goes as far as it was the same.
+	assert.deepEqual(planned(all, "gym", { cents: 3500, unit: "Home" }, "2027-02").later, [["2027-04", { unit: "Home" }], ["2027-05", { unit: "Home" }]]);
+	// A confirmed forecast stays, and so does what comes after it.
+	const confirmed = [snap("2026-10", gym(3000)), snap("2026-11", gym(3000)), snap("2027-01", gym(3000), { status: "projection" })];
+	assert.deepEqual(planned(confirmed, "gym", { cents: 1 }, "2026-10"), { base: "2026-10", create: null, later: [], keeps: "2026-11" });
+});
+
+test("a change in the middle of a forecast makes one for that month", () => {
+	const january = snap("2027-01", [line("salary", "Income", 300000), line("bonus", "Income", 9000, { once: true }), line("gym", "Health", 3000), line("old", "Health", 100, { stopped: "2027-02" })]);
+	const june = snap("2027-06", [line("gym", "Health", 3000)], { status: "projection" });
+	const all = [january, june];
+	const plan = planned(all, "gym", { cents: 3500 }, "2027-03");
+	assert.deepEqual(plan.create?.map((l) => [l.key, l.cents]), [["salary", 300000], ["gym", 3500]]);
+	assert.deepEqual([plan.base, plan.later], ["2027-01", [["2027-06", { cents: 3500 }]]]);
+	assert.equal(january.lines[2].cents, 3000);
+	const march = snap("2027-03", plan.create ?? [], { status: "projection" });
+	const costs = (month: string) => monthFlow([january, march, june], month, RULES)?.costs;
+	assert.deepEqual([costs("2027-02"), costs("2027-03"), costs("2027-04")], [3000, 3500, 3500]);
+	// What only describes the line needs no forecast of its own.
+	assert.equal(planned(all, "gym", { note: "Cheaper" }, "2027-03").create, null);
+	// What cannot be done says why.
+	assert.equal(typeof planLineChange(all, "gym", { cents: 1 }, "2026-12", RULES), "string");
+	assert.equal(typeof planLineChange(all, "salary", { cents: 1 }, "2027-07", RULES), "string");
+	assert.equal(typeof planLineChange(all, "old", { cents: 1 }, "2027-03", RULES), "string");
+	assert.equal(typeof planLineChange(all, "bonus", { cents: 1 }, "2027-03", RULES), "string");
+	assert.equal(planned(all, "old", { cents: 1, stopped: "" }, "2027-03").create?.length, 3);
+});
+
+test("the amount, its rhythm and its split go together", () => {
+	const water = (extra: Partial<Line>) => [line("water", "Housing", 6000, { every: "quarter", due: "2", ...extra })];
+	const all = [snap("2027-01", water({}), { status: "projection" }), snap("2027-02", water({}), { status: "projection" }), snap("2027-03", water({ every: null, due: "" }), { status: "projection" })];
+	const plan = planned(all, "water", { cents: 24000, every: "year" }, "2027-01");
+	assert.deepEqual([plan.later, plan.keeps], [[["2027-02", { cents: 24000, every: "year" }]], "2027-03"]);
+	// A one-off belongs to one month.
+	assert.deepEqual(planned(all, "water", { once: true }, "2027-01").later, []);
+});
+
+test("a scenario, or a forecast that does not count, only changes itself", () => {
+	const one = snap("2027-01", [], { status: "projection" });
+	const other = snap("2027-01", [], { status: "scenario", path: "s.md" });
+	assert.deepEqual([one, other, { ...one, partial: true, path: "p.md" }, { ...one, at: "", path: "u.md" }].map((s) => changesByMonth(s, [one, other])), [true, false, false, false]);
+});
+
+test("amounts per month, quarter and year, whenever the bank pays", () => {
+	const january = snap("2027-01", [line("salary", "Income", 300000), line("allowance", "Income", 10000, { every: "quarter", due: "2" }), line("tax", "Housing", 10000, { every: "year", due: "3" }), line("bonus", "Income", 5000, { once: true })]);
+	const per = (months: number) => overMonths(linesIn(january, "2027-01"), months).map((l) => l.cents);
+	assert.deepEqual([per(1), per(3), per(12)], [[300000, 3333, 833, 5000], [900000, 10000, 2500, 5000], [3600000, 40000, 10000, 5000]]);
+});
+
+test("a label that moves a line to another total changes by month too", () => {
+	const all = [snap("2027-01", [line("gym", "Health", 3000, { leeway: "fixed" })], { status: "projection" })];
+	assert.notEqual(planned(all, "gym", { leeway: "target" }, "2027-06").create, null);
+	assert.notEqual(planned(all, "gym", { category: "Savings" }, "2027-06").create, null);
+	assert.equal(planned(all, "gym", { leeway: "cancellable" }, "2027-06").create, null);
+});
+
+test("a change that starts in an earlier forecast than the one it was made in", () => {
+	const all = [snap("2027-01", [line("gym", "Health", 3000)], { status: "projection" }), snap("2027-06", [line("gym", "Health", 4000)], { status: "projection" })];
+	const june = all[1].lines[0];
+	// The same amount from an earlier month on; June has it already.
+	assert.deepEqual([planned(all, "gym", { cents: 4000 }, "2027-03", june).create?.[0].cents, planned(all, "gym", { cents: 4000 }, "2027-03", june).later], [4000, []]);
+	// A new amount reaches the forecast it was made in.
+	assert.deepEqual(planned(all, "gym", { cents: 4500 }, "2027-03", june).later, [["2027-06", { cents: 4500 }]]);
+	assert.equal(typeof planLineChange(all, "gym", { cents: 3000 }, "2027-03", RULES, june), "string");
+});
+
+test("a split payment stays in the same total over any number of months", () => {
+	const loan = snap("2027-01", [line("salary", "Income", 300000), line("loan", "Housing", 90000, { every: "quarter", due: "2", leeway: "wealth", interest: 60000, repayment: 30000 })]);
+	const left = (months: number) => flowOf(effectsOf(overMonths(linesIn(loan, "2027-01"), months), RULES)).afterFixed;
+	assert.deepEqual([left(1), left(3), left(12)], [270000, 810000, 3240000]);
 });

@@ -470,9 +470,17 @@ export function paymentOf(line: Line): number {
 /** What a line comes down to per month. */
 export function perMonth(line: Line): number {
 	if (!line.every || line.once) return paymentOf(line);
-	// Months that are named decide how often it is paid: a tax in ten terms is `year` with ten months.
-	const times = dueMonths(line).length || 12 / EVERY_MONTHS[line.every];
-	return Math.round((paymentOf(line) * times) / 12);
+	return Math.round((paymentOf(line) * timesAYear(line)) / 12);
+}
+
+/** How often a line is paid in a year. Months that are named decide: a tax in ten terms is `year` with ten months. */
+function timesAYear(line: Line): number {
+	return line.every ? dueMonths(line).length || 12 / EVERY_MONTHS[line.every] : 12;
+}
+
+/** The lines with what they come to in a number of months, whenever the bank pays them; a one-off is the same in each. `payment` stays, so a split still fits. */
+export function overMonths(lines: Line[], months: number): Line[] {
+	return lines.map((l) => (l.once ? l : { ...l, cents: Math.round((paymentOf(l) * timesAYear(l) * months) / 12), payment: paymentOf(l) }));
 }
 
 /** What a line pays in `month`: the whole payment in its own months, nothing in the others, and an even share while its months are not known. */
@@ -1179,6 +1187,92 @@ export function forecastsOf(snapshots: Snapshot[], month: string): { counts: Sna
 export function laterWith(snapshot: Snapshot, line: Line, snapshots: Snapshot[]): Snapshot[] {
 	if (snapshot.status === "scenario" || snapshot.partial || !snapshot.at) return [];
 	return timeline(snapshots).filter((s) => s.kind === snapshot.kind && s.status === "projection" && s.at > snapshot.at && s.lines.some((l) => l.key === line.key && l.label === line.label));
+}
+
+/** What a month pays for a line; the rest of a line only describes it. */
+const PAY = ["cents", "every", "due", "interest", "repayment"] as const;
+
+export interface LineChangePlan {
+	/** The forecast that counts in the month: changed itself, or the start of a new one. */
+	base: Snapshot;
+	/** The lines of a new forecast for the month, or null when `base` starts in it or nothing depends on the month. */
+	create: Line[] | null;
+	/** The later forecasts that follow, each with its part of the change. */
+	later: { snapshot: Snapshot; change: Partial<Line> }[];
+	/** The first later month that already had something else, or is confirmed, and keeps it; else empty. */
+	keeps: string;
+}
+
+/** Whether a line of `snapshot` can change from a month on: a scenario, or a forecast that does not count, only changes itself. */
+export function changesByMonth(snapshot: Snapshot, snapshots: Snapshot[]): boolean {
+	return snapshot.kind === "budget" && snapshot.at !== "" && budgetFor(snapshots, snapshot.at)?.path === snapshot.path;
+}
+
+/**
+ * What has to be written so a line is different from `from` on. Earlier months
+ * keep what they had, so a month in the middle of a forecast gets one of its
+ * own. Later forecasts follow as long as they had the same; what was already
+ * planned differently, or is confirmed, stays. `opened` is the line as it was
+ * edited, which may be one of a later forecast: that one follows too. Returns a
+ * sentence when it cannot be done.
+ */
+export function planLineChange(snapshots: Snapshot[], key: string, change: Partial<Line>, from: string, rules: CategoryRule[], opened?: Line): LineChangePlan | string {
+	const base = budgetFor(snapshots, from);
+	if (!base) return "No forecast counts in that month.";
+	const old = base.lines.find((l) => l.key === key);
+	if (!old) return "The forecast of that month does not have this line.";
+	const changed = { ...old, ...change };
+	const fields = Object.keys(change) as (keyof Line)[];
+	const differs = (field: keyof Line) => field in change && (change[field] ?? "") !== (old[field] ?? "");
+	if (!fields.some(differs)) return "Nothing is different in that month.";
+	let create: Line[] | null = null;
+	// A label that moves the line to another total, such as its category, changes what the month adds up to.
+	const moves = stepOf(old, rules) !== stepOf(changed, rules) || isLoan(old) !== isLoan(changed);
+	if (from !== base.at && (moves || ([...PAY, "provider", "once", "category", "paid"] as const).some(differs))) {
+		if (old.once && changed.once) return "A one-off line only counts in the first month of its forecast.";
+		if (hasStopped(changed, from)) return "The line has stopped by then.";
+		// Kept in the copy whatever the old line says about stopping: the changed one decides.
+		const kept = base.lines.map((l) => (l.key === key ? { ...l, stopped: "", once: false } : l));
+		create = linesFor({ ...base, lines: kept }, from).map((l) => (l.key === key ? { ...changed, cells: [...changed.cells] } : l));
+	}
+	const later: LineChangePlan["later"] = [];
+	let keeps = "";
+	// A one-off belongs to one month.
+	if (old.once || changed.once) return { base, create, later, keeps };
+	const isPay = (field: keyof Line) => (PAY as readonly string[]).includes(field);
+	// The amount, its rhythm and its split go together; every other field goes by itself.
+	const pay = fields.filter(isPay);
+	let open = [...(pay.length ? [pay] : []), ...fields.filter((f) => !isPay(f)).map((f) => [f])];
+	for (const snapshot of timeline(snapshots.filter((s) => s.kind === "budget" && s.at > from && s.path !== base.path))) {
+		const line = snapshot.lines.find((l) => l.key === key && (l.label === old.label || l.label === opened?.label));
+		if (!line) continue;
+		if (snapshot.status === "actual") {
+			keeps ||= snapshot.at;
+			break;
+		}
+		const follows = (group: (keyof Line)[], was: Line) => {
+			const same = (field: keyof Line) => (line[field] ?? "") === (was[field] ?? "");
+			if (group !== pay) return group.every(same);
+			// Without a rhythm `due` may hold something of the user's own.
+			const rhythm = was.every || line.every || change.every;
+			return same("cents") && same("every") && (!rhythm || same("due")) && group.every(same);
+		};
+		const next = open.filter((group) => follows(group, old) || (opened && follows(group, opened)));
+		if (next.length < open.length) keeps ||= snapshot.at;
+		open = next;
+		if (!open.length) break;
+		const part = open.flat().filter((f) => (change[f] ?? "") !== (line[f] ?? ""));
+		if (part.length) later.push({ snapshot, change: Object.fromEntries(part.map((f) => [f, change[f]])) });
+	}
+	return { base, create, later, keeps };
+}
+
+/** `base`, or `base 2` and so on when a snapshot already has that name. */
+export function unusedName(base: string, snapshots: Snapshot[]): string {
+	const taken = new Set(snapshots.map((s) => s.name.toLowerCase()));
+	let name = base;
+	for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`;
+	return name;
 }
 
 /** The lines per home, car or person, in the order they appear; those without one last. */

@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- The amounts of a forecast per month, per quarter or per year (#45).
+
+### Changed
+
+- The open month shows what each line comes to per month, also when it is paid per quarter or year. What the bank pays in that month stands under the totals when it differs (#45).
+- Amounts are plain text and change under *Edit* only. For a forecast it asks from which month the change holds: earlier months keep what they had, and later forecasts follow until one that already had something else or is confirmed (#45).
+
 ## [0.6.0] - 2027-01-01
 
 ### Added

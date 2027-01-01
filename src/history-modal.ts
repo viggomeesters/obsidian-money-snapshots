@@ -19,6 +19,8 @@ export class HistoryModal extends Modal {
 		private readonly line: Line,
 		/** False for the whole type, such as every internet line. */
 		private readonly single: boolean,
+		/** The month on screen. */
+		private readonly month = "",
 	) {
 		super(app);
 		this.topic = topicOf(line);
@@ -77,7 +79,7 @@ export class HistoryModal extends Modal {
 		edit.createSpan({ text: "Edit" });
 		edit.addEventListener("click", () => {
 			this.close();
-			void plugin.lineNow(snapshot, line).then((now) => new LineModal(this.app, plugin, snapshot, now).open());
+			void plugin.lineNow(snapshot, line).then((now) => new LineModal(this.app, plugin, snapshot, now, {}, this.month).open());
 		});
 		const tags = el.createDiv({ cls: "fm-tags" });
 		if (line.sort) tag(tags, line.sort, "is-type");

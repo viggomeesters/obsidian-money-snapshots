@@ -735,11 +735,9 @@
 	text-decoration: line-through;
 }
 
-.fm-cockpit input.fm-amount {
-	height: auto;
+.fm-line-row .fm-amount {
 	padding-block: var(--size-4-1);
 	font-size: var(--font-ui-medium);
-	width: 100%;
 	text-align: right;
 	font-variant-numeric: tabular-nums;
 }
@@ -1770,8 +1768,7 @@ textarea.fm-setting-area {
 	color: var(--text-muted);
 }
 
-.fm-line-row.is-off .fm-line-product,
-.fm-line-row.is-not-due .fm-amount {
+.fm-line-row.is-off .fm-line-product {
 	color: var(--text-faint);
 }
 
