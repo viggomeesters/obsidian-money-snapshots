@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.5.0] - 2027-01-01
+
 ### Added
 
 - *Overview*, the new first tab: Liquidity, Costs and Wealth as large blocks, a year with its months in rows of three and the sum above them, a month in steps (after fixed costs, after living, free) with what it does to your wealth, and the way down to category and line (#33).
