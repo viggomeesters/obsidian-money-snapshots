@@ -84,7 +84,7 @@ A line that is paid per quarter, half-year or year is spread by itself: **Paid**
 | The whole calendar year | A tax refund for 2027 that is paid in ten parts from March on. |
 | Other months | A first payment for the middle of January to the end of February: `2027-01-15 to 2027-02-28`. |
 
-Under *Costs* the payment then counts in those months. Such a line has no check box there: *Edit* and the menu work on the month it is paid in, and you switch a payment off under *Liquidity*. When the month itself has no such line, for example because the first payment comes later, a label such as *Paid in Mar 27* says where it is. A scenario counts as if its changes hold for those payments too. The payment before the first one that says so counts in its own month, so nothing counts twice or falls out.
+Under *Costs* the payment then counts in those months. It looks like any other line: when something is paid stands under *Liquidity* and in the details of the line. The check box switches the cost of the month on screen, *Edit* and the menu work on the month it is paid in. A payment for several months, such as a quarter, is switched off under *Liquidity*. A scenario counts as if its changes hold for those payments too. The payment before the first one that says so counts in its own month, so nothing counts twice or falls out.
 
 A payment is found up to two years after the month it is for. With months of your own every payment of the line goes to those months. Let the line stop after its last payment, or later payments go there too.
 

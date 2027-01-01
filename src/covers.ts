@@ -1,6 +1,6 @@
 // Which months a payment is for, free of Obsidian. The bank pays a line in one
 // month (`linesIn`); what it is for may be the month before, a quarter, a year.
-import { budgetFor, dueMonths, isDate, isMonth, linesFor, linesIn, linesOf, nextMonth, overMonths, paidIn, paymentOf, repaymentOf, shiftMonth, type Line, type Snapshot } from "./model.ts";
+import { budgetFor, dueMonths, hasStopped, isDate, isMonth, linesFor, linesIn, linesOf, nextMonth, overMonths, paidIn, paymentOf, repaymentOf, shiftMonth, type Line, type Snapshot } from "./model.ts";
 
 /** How the month screen looks at the same lines: when the bank pays them, or the month they are for. */
 export type Perspective = "liquidity" | "costs";
@@ -171,6 +171,21 @@ export function sharesIn(snapshots: Snapshot[], month: string, shown: Snapshot |
 		share.cost = Math.round(share.cost);
 	}
 	return [...shares.values()];
+}
+
+/**
+ * The one payment that carries a line in `month`, switched off or not, so it can
+ * be switched there: for a monthly line that is paid a month earlier or later.
+ * Null when a payment is for several months, or the other month has no such line.
+ */
+export function paymentFor(snapshots: Snapshot[], month: string, line: Line, shown: Snapshot): { snapshot: Snapshot; line: Line; month: string } | null {
+	const move = relative(line);
+	if (!move || move[0] !== move[1] || line.every || line.once) return null;
+	const paid = shiftMonth(month, -move[0]);
+	// A scenario only changes itself.
+	const snapshot = budgetFor(snapshots, month)?.path === shown.path ? budgetFor(snapshots, paid) : shown;
+	const found = snapshot?.lines.find((l) => l.key === line.key);
+	return snapshot && found && found.covers === line.covers && !found.every && !found.once && !hasStopped(found, paid) ? { snapshot, line: found, month: paid } : null;
 }
 
 /** The lines of `shown` in `month` in one perspective, each with its amount there. */

@@ -1,4 +1,4 @@
-import { ItemView, Menu, setIcon, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
+import { ItemView, Menu, Notice, setIcon, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import { colourClass, legend, lineChart, stackedBars, tipRow, type Bar, type LinePoint } from "./charts.ts";
 import { LineModal, NewSnapshotModal } from "./modals.ts";
 import {
@@ -52,7 +52,7 @@ import { effectsOf, flowOf, hasMore, type Effect, type Flow } from "./flows.ts";
 import { bankOf, resultIn, yearBar } from "./year.ts";
 import { HistoryModal } from "./history-modal.ts";
 import { lineTags, payment, tag } from "./labels.ts";
-import { linesBy, sharesIn, type Perspective } from "./covers.ts";
+import { isMoved, linesBy, paymentFor, sharesIn, type Perspective } from "./covers.ts";
 import { HOME, Overview, parseNav, type Nav } from "./overview.ts";
 import { bankFolder } from "./config.ts";
 import type MoneySnapshots from "./main.ts";
@@ -85,8 +85,10 @@ const PERSPECTIVES: { id: Perspective; label: string; sub: string; icon: string 
 interface Paid {
 	snapshot: Snapshot;
 	paidIn: string;
-	/** True when the month on screen has no such line itself. */
-	absent: boolean;
+	/** True when that payment is switched off. */
+	off: boolean;
+	/** What the check box switches; null when one payment is for several months. */
+	check: { snapshot: Snapshot; month: string } | null;
 }
 
 /** How many snapshots stand side by side. */
@@ -1334,7 +1336,7 @@ export class Cockpit {
 					home.createSpan({ text: part.unit || "Other" });
 					sub.createSpan({ cls: "fm-group-sum", text: this.plugin.money(sumOf(part.lines)) });
 				}
-				for (const line of part.lines) this.lineRow(group, selected, line, old.get(line.key) ?? null, !!before, sense, at, sums.get(line.key), elsewhere.get(line.key));
+				for (const line of part.lines) this.lineRow(group, selected, line, old.get(line.key) ?? null, !!before, sense, at, sums.get(line.key), elsewhere.get(line.key), shares !== null);
 			}
 			if (ended.length) {
 				const shown = this.showStopped.has(label);
@@ -1345,7 +1347,7 @@ export class Cockpit {
 					if (!this.showStopped.delete(label)) this.showStopped.add(label);
 					this.render();
 				});
-				if (shown) for (const line of ended) this.lineRow(group, selected, line, null, false, sense, at);
+				if (shown) for (const line of ended) this.lineRow(group, selected, line, null, false, sense, at, undefined, undefined, shares !== null);
 			}
 		};
 		// A line that takes no part in the month stays where it is, so it can be switched on again.
@@ -1354,9 +1356,16 @@ export class Cockpit {
 		const paidLines = new Map<string, Line>();
 		for (const { line, snapshot, paidIn, absent } of shares ?? [])
 			if (paidIn) {
-				elsewhere.set(line.key, { snapshot, paidIn, absent });
+				elsewhere.set(line.key, { snapshot, paidIn, off: false, check: absent ? null : paymentFor(snapshots, at, line, selected) });
 				paidLines.set(line.key, line);
 			}
+		// Switched off it stays in sight, struck through.
+		for (const line of shares ? own : []) {
+			const payment = elsewhere.has(line.key) ? null : paymentFor(snapshots, at, line, selected);
+			if (!payment || takesPart(payment.line, payment.month)) continue;
+			elsewhere.set(line.key, { snapshot: payment.snapshot, paidIn: payment.month, off: true, check: payment });
+			paidLines.set(line.key, payment.line);
+		}
 		const all = [...own.map((l) => paidLines.get(l.key) ?? l), ...[...paidLines.values()].filter((l) => !own.some((o) => o.key === l.key))];
 		if (kind === "budget") {
 			for (const g of byCategory(all, categoryOrder(all.map((l) => l.category), rules))) {
@@ -1388,23 +1397,27 @@ export class Cockpit {
 	}
 
 	/** A line with `here` what it comes to in the month. With `elsewhere` its payment is for other months: it is changed where it is paid. */
-	private lineRow(parent: HTMLElement, shown: Snapshot, line: Line, before: Line | null, compared: boolean, sense: Sense, at: string, here?: number, elsewhere?: Paid): void {
+	private lineRow(parent: HTMLElement, shown: Snapshot, line: Line, before: Line | null, compared: boolean, sense: Sense, at: string, here?: number, elsewhere?: Paid, costs = false): void {
 		const snapshot = elsewhere?.snapshot ?? shown;
 		const month = elsewhere?.paidIn ?? at;
 		const budget = snapshot.kind === "budget";
 		const stopped = budget && hasStopped(line, month);
-		const on = !budget || takesPart(line, month);
+		const on = !budget || (elsewhere ? !elsewhere.off : takesPart(line, month));
 		const row = parent.createDiv({ cls: ["fm-line-row", budget ? "has-check" : "", on ? "" : "is-off", budget && on && !here ? "is-not-due" : ""] });
-		if (elsewhere) row.createSpan({ cls: "fm-no-check" });
-		else if (budget) {
-			const check = row.createEl("input", { attr: { type: "checkbox", "aria-label": month ? `${line.label} takes part in ${atLabel(month, this.plugin.locale)}` : line.label, "data-hold": `check ${line.key}` } });
+		if (budget) {
+			const check = row.createEl("input", { attr: { type: "checkbox", "aria-label": month ? `${line.label} takes part in ${atLabel(at, this.plugin.locale)}` : line.label, "data-hold": `check ${line.key}` } });
 			check.checked = on;
 			check.disabled = !month;
-			check.addEventListener("change", () => void this.plugin.editLines(snapshot.path, (lines) => lines.map((l) => (l.key === line.key ? withMonth(l, month, check.checked) : l))));
+			const target = elsewhere ? elsewhere.check : costs && isMoved(line) ? null : { snapshot, month };
+			check.addEventListener("change", () => {
+				if (target) return void this.plugin.editLines(target.snapshot.path, (lines) => lines.map((l) => (l.key === line.key ? withMonth(l, target.month, check.checked) : l)));
+				check.checked = on;
+				new Notice("This payment is not for one month only. Switch it off under Liquidity, in the month it is paid.");
+			});
 		}
 		// The line as it is by then: it may have been changed since this row was drawn.
 		const edit = () => void this.plugin.lineNow(snapshot, line).then((now) => new LineModal(this.plugin.app, this.plugin, snapshot, now, {}, month).open());
-		if (budget) this.lineName(row, snapshot, line, !on && !stopped, month, elsewhere?.absent ? elsewhere.paidIn : undefined);
+		if (budget) this.lineName(row, snapshot, line, !on && !stopped, month, costs);
 		else {
 			const name = row.createEl("button", { cls: "fm-line-name", attr: { type: "button" } });
 			name.createSpan({ text: line.label });
@@ -1436,7 +1449,7 @@ export class Cockpit {
 	}
 
 	/** Who, what and which labels: `Fastline · Internet · Fiber 1000`. The name opens the line with its history, the type the history of everything like it. */
-	private lineName(row: HTMLElement, snapshot: Snapshot, line: Line, skipped: boolean, month: string, paidIn?: string): void {
+	private lineName(row: HTMLElement, snapshot: Snapshot, line: Line, skipped: boolean, month: string, costs: boolean): void {
 		const cell = row.createDiv({ cls: "fm-line-words" });
 		const product = shortName(line);
 		const main = line.provider || product;
@@ -1449,8 +1462,7 @@ export class Cockpit {
 			type.addEventListener("click", history(false));
 		}
 		if (!said.includes(product.toLowerCase())) cell.createSpan({ cls: "fm-line-product", text: product });
-		lineTags(cell, line, this.plugin.locale, hasStopped(line, month) ? undefined : payment(line, (cents) => this.plugin.money(cents), this.plugin.locale));
-		if (paidIn) tag(cell, `Paid in ${shortMonth(paidIn, true, this.plugin.locale)}`, "is-rhythm");
+		lineTags(cell, line, this.plugin.locale, costs ? null : hasStopped(line, month) ? undefined : payment(line, (cents) => this.plugin.money(cents), this.plugin.locale));
 		if (skipped) tag(cell, "Not this month");
 		if (stepOf(line, this.plugin.settings.categories) === "reserve") tag(cell, "Not paid yet", "is-rhythm");
 	}

@@ -1,7 +1,7 @@
 import { Modal, setIcon, type App } from "obsidian";
 import { colourClass, stepChart, tipRow, type StepLine } from "./charts.ts";
 import { historyOf, monthRows, ownersOf, spanOf, topicOf, type Spell, type Topic } from "./history.ts";
-import { leewayTag, rhythm, tag } from "./labels.ts";
+import { coversLabel, leewayTag, rhythm, tag } from "./labels.ts";
 import { LineModal } from "./modals.ts";
 import { sourceParts } from "./flows.ts";
 import { atLabel, dateKey, lineTitle, monthsBetween, nextMonth, paymentOf, perMonth, shiftMonth, shortMonth, type Line, type Snapshot } from "./model.ts";
@@ -86,6 +86,7 @@ export class HistoryModal extends Modal {
 		if (line.unit) tag(tags, line.unit, "", "house");
 		if (line.owner) tag(tags, line.owner, "is-owner", "user");
 		tag(tags, rhythm(line, plugin.locale), line.every || line.once ? "is-rhythm" : "", "calendar-sync");
+		if (line.covers) tag(tags, coversLabel(line.covers, plugin.locale), "is-rhythm", "calendar-range");
 		if (line.account) tag(tags, line.account, "", "credit-card");
 		if (line.leeway) leewayTag(tags, line.leeway);
 		if (line.stopped) tag(tags, `Stops ${atLabel(line.stopped, plugin.locale)}`, "is-stopped", "circle-stop");

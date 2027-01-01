@@ -1,9 +1,9 @@
 // Every amount and name here is invented.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { linesBy, partsOf, sharesIn } from "../src/covers.ts";
+import { linesBy, partsOf, paymentFor, sharesIn } from "../src/covers.ts";
 import { monthFlow } from "../src/flows.ts";
-import { DEFAULT_CATEGORIES, linesFor, parseCovers, parseLines, planLineChange, writeLines, type Line, type Snapshot } from "../src/model.ts";
+import { DEFAULT_CATEGORIES, linesFor, parseCovers, parseLines, planLineChange, withMonth, writeLines, type Line, type Snapshot } from "../src/model.ts";
 
 const line = (key: string, category: string, cents: number, extra: Partial<Line> = {}): Line => ({ key, label: key, category, type: "asset", owner: "", cents, note: "", cells: [], ...extra });
 const snap = (at: string, lines: Line[], extra: Partial<Snapshot> = {}): Snapshot => ({ path: `${at}.md`, kind: "budget", name: at, at, status: "projection", partial: false, lines, problems: [], ...extra });
@@ -151,4 +151,20 @@ test("a scenario shows in its month what it would be as the forecast, and is cha
 		assert.deepEqual(amounts(all, scenario), amounts([...all, { ...scenario, status: "projection" }], null));
 		for (const s of sharesIn(all, "2027-06", scenario)) if (copy.some((l) => l.key === s.line.key)) assert.equal(s.snapshot.path, "s.md");
 	}
+});
+
+test("a cost that is paid a month later is switched off where it is paid, and back on", () => {
+	const rent = line("rent", "Housing", 90000, { covers: "previous month" });
+	const all = [snap("2027-01", [rent]), snap("2027-03", [rent])];
+	const payment = paymentFor(all, "2027-02", rent, all[0]);
+	assert.deepEqual([payment?.snapshot.at, payment?.month], ["2027-03", "2027-03"]);
+	const off = [all[0], snap("2027-03", [withMonth(rent, "2027-03", false)])];
+	assert.deepEqual(costs(off, "rent", MONTHS.slice(0, 4)), [90000, 0, 90000, 90000]);
+	assert.equal(paymentFor(off, "2027-02", rent, off[0])?.line.skipped, "2027-03");
+	// A scenario is switched in itself; a payment for a quarter has no month of its own.
+	const scenario = snap("2027-02", [rent], { status: "scenario", path: "s.md" });
+	assert.equal(paymentFor(all, "2027-02", rent, scenario)?.snapshot.path, "s.md");
+	const skipped = snap("2027-02", [withMonth(rent, "2027-03", false)], { status: "scenario", path: "s.md" });
+	assert.equal(sharesIn(all, "2027-02", skipped)[0].line.cents, 0);
+	assert.equal(paymentFor(all, "2027-02", { ...rent, covers: "previous quarter" }, all[0]), null);
 });
