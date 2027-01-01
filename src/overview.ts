@@ -539,8 +539,8 @@ export class Overview {
 			button.createSpan({ text: label });
 			button.addEventListener("click", run);
 		};
-		if (effect) action("History", "history", () => new HistoryModal(this.app, this.plugin, snapshot, line, true).open());
-		action("Edit", "pencil", () => new LineModal(this.app, this.plugin, snapshot, line).open());
+		if (effect) action("History", "history", () => new HistoryModal(this.app, this.plugin, snapshot, line, true, this.nav.month ?? "").open());
+		action("Edit", "pencil", () => new LineModal(this.app, this.plugin, snapshot, line, {}, this.nav.month ?? "").open());
 		if (line.checked !== this.today) action("Checked today", "check", () => void this.plugin.editLines(snapshot.path, (lines) => lines.map((l) => (l.key === line.key ? { ...l, checked: this.today } : l)), `${line.label}: checked today`));
 		action("Open note", "file-text", () => void this.plugin.openNote(snapshot.path));
 	}

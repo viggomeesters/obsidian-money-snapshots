@@ -23,7 +23,10 @@ import {
 	parseKind,
 	isSplit,
 	text as textOf,
+	atLabel,
 	laterWith,
+	planLineChange,
+	unusedName,
 	linesFor,
 	parseLines,
 	parseMonth,
@@ -59,6 +62,10 @@ export interface NewSnapshot {
 	partial?: boolean;
 	/** The snapshot whose lines the new one starts with. */
 	from: Snapshot | null;
+	/** The lines themselves, instead of those of `from`. */
+	lines?: Line[];
+	/** False when the caller tells what was done. */
+	notice?: boolean;
 }
 
 export default class MoneySnapshots extends Plugin {
@@ -382,6 +389,40 @@ export default class MoneySnapshots extends Plugin {
 		return this.changeIn([snapshot, ...laterWith(snapshot, line, this.snapshots("budget"))], line, change, done, 1);
 	}
 
+	/** Changes a line from a month on: earlier months keep what they had, later forecasts follow as `planLineChange` says. True once the month itself is changed. */
+	async changeFrom(line: Line, change: Partial<Line>, from: string): Promise<boolean> {
+		await this.writes;
+		const plan = planLineChange(this.snapshots("budget"), line.key, change, from, this.settings.categories, line);
+		if (typeof plan === "string") {
+			new Notice(plan);
+			return false;
+		}
+		const name = (month: string) => atLabel(month, this.locale);
+		const edit = (path: string, part: Partial<Line>, failed?: string) =>
+			this.editLines(
+				path,
+				(lines) => {
+					if (!lines.some((l) => l.key === line.key)) throw new Error(`"${line.label}" is no longer in the note.`);
+					return lines.map((l) => (l.key === line.key ? { ...l, ...part } : l));
+				},
+				undefined,
+				failed,
+			);
+		if (plan.create) {
+			const path = await this.createSnapshot({ kind: "budget", name: unusedName(name(from), this.snapshots("budget")), at: from, status: "projection", from: null, lines: plan.create, notice: false });
+			if (path === null) return false;
+			// Until the new note is read, a next change would not find it and make another one.
+			for (let n = 0; n < 40 && !this.index?.has(path); n++) await new Promise((done) => window.setTimeout(done, 50));
+		} else if (!(await edit(plan.base.path, change))) return false;
+		const all = plan.later.length;
+		// The change itself is made, so the dialog closes: once more from there would take the rest for planned differently.
+		for (const [index, one] of plan.later.entries())
+			if (!(await edit(one.snapshot.path, one.change, `${line.label} was changed from ${name(from)}, but only in ${index} of ${all} later forecasts. Look at those from ${name(one.snapshot.at)} on.`))) return true;
+		const start = plan.create ? from : plan.base.at;
+		new Notice(`${change.label ?? line.label}: changed from ${name(start)}${all ? `, also in ${all} later ${all === 1 ? "forecast" : "forecasts"}` : ""}${plan.keeps ? `. ${name(plan.keeps)} keeps what it had.` : ""}`);
+		return true;
+	}
+
 	/** A line as it is once every write before this moment is done. */
 	async lineNow(snapshot: Snapshot, line: Line): Promise<Line> {
 		await this.writes;
@@ -456,12 +497,14 @@ export default class MoneySnapshots extends Plugin {
 			this.queue(async () => {
 				const today = dateKey(new Date());
 				const folder = this.settings.folders[add.kind];
-				// As the source is now: an amount may have been typed since the dialog opened.
+				// As the source is now: it may have been changed since the dialog opened.
 				const from = add.from && (this.index?.get(add.from.path) ?? add.from);
-				const lines = from ? linesFor(from, add.at) : [];
+				const lines = add.lines ?? (from ? linesFor(from, add.at) : []);
 				const table = newTable(add.kind, lines);
 				const name = eventSlug(today, this.settings.prefixes[add.kind], add.name);
-				const path = normalizePath(eventPath(folder, name));
+				let path = normalizePath(eventPath(folder, name));
+				// A forecast made for a change has no name to choose, and a month in another script leaves little in a file name.
+				if (add.lines) for (let n = 2; this.app.vault.getAbstractFileByPath(path); n++) path = normalizePath(eventPath(folder, `${name}-${n}`));
 				const pkg = path.slice(0, path.lastIndexOf("/"));
 				const body = `\n${eventHeader(this.style, add.name, folder, pkg, this.basePath(), this.eventStatus())}\n${table}\n`;
 				if (this.app.vault.getAbstractFileByPath(path)) throw new Error(`${path} already exists; choose another name.`);
@@ -483,7 +526,7 @@ export default class MoneySnapshots extends Plugin {
 				}
 				created = path;
 			}),
-			`${add.name}: created`,
+			add.notice === false ? undefined : `${add.name}: created`,
 		);
 		return created;
 	}

@@ -31,7 +31,7 @@
 <td><img src="docs/images/balance-dashboard.png" alt="The assets and debts dashboard: net worth, assets and debts with a line chart over time"></td>
 </tr>
 <tr>
-<td><em>Open a month, switch a line off or type a new amount.</em></td>
+<td><em>Open a month, switch a line off or change an amount from that month on.</em></td>
 <td><em>Follow what you own and owe over time.</em></td>
 </tr>
 </table>

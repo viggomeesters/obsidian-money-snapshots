@@ -1,5 +1,5 @@
 import { Modal, Notice, Setting, type App } from "obsidian";
-import { atLabel, cleanCell, dateKey, isDate, isMonth, KIND_INFO, EVERIES, EVERY_LABEL, parseDue, parseEvery, type Every, LEEWAY_LABEL, LEEWAYS, linesFor, newKey, nextMonth, parseAmount, parseLeeway, parseMonth, parseStatus, storeAmount, type Kind, type Leeway, type Line, type PositionType, type Snapshot, type Status } from "./model.ts";
+import { atLabel, changesByMonth, cleanCell, dateKey, isDate, isMonth, KIND_INFO, EVERIES, EVERY_LABEL, parseDue, parseEvery, type Every, LEEWAY_LABEL, LEEWAYS, linesFor, newKey, nextMonth, parseAmount, parseLeeway, parseMonth, parseStatus, storeAmount, type Kind, type Leeway, type Line, type PositionType, type Snapshot, type Status, unusedName } from "./model.ts";
 import type MoneySnapshots from "./main.ts";
 
 function onEnter(input: HTMLInputElement, run: () => void): void {
@@ -55,11 +55,7 @@ export class NewSnapshotModal extends Modal {
 
 	/** The month or date as a name; a scenario says so, and a second one gets a number. */
 	private suggest(): string {
-		const base = `${atLabel(this.at, this.plugin.locale)}${this.status === "scenario" ? " scenario" : ""}`;
-		const taken = new Set(this.plugin.snapshots(this.kind).map((s) => s.name.toLowerCase()));
-		let name = base;
-		for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`;
-		return name;
+		return unusedName(`${atLabel(this.at, this.plugin.locale)}${this.status === "scenario" ? " scenario" : ""}`, this.plugin.snapshots(this.kind));
 	}
 
 	private rename(): void {
@@ -184,6 +180,11 @@ export class LineModal extends Modal {
 	private paid: boolean;
 	private interest: string;
 	private repayment: string;
+	/** Whether a change holds from a month on, or only changes the note itself. */
+	private readonly byMonth: boolean;
+	private from: string;
+	/** The month the dialog opened with. */
+	private readonly shown: string;
 
 	constructor(
 		app: App,
@@ -191,8 +192,12 @@ export class LineModal extends Modal {
 		private readonly snapshot: Snapshot,
 		private readonly line: Line | null,
 		preset: { category?: string; type?: PositionType } = {},
+		/** The month on screen. */
+		month = "",
 	) {
 		super(app);
+		this.byMonth = line !== null && changesByMonth(snapshot, plugin.snapshots("budget"));
+		this.from = this.shown = month || snapshot.at;
 		this.label = line?.label ?? "";
 		this.category = line?.category ?? preset.category ?? "";
 		this.type = line?.type ?? preset.type ?? "asset";
@@ -223,6 +228,17 @@ export class LineModal extends Modal {
 		this.setTitle(this.line ? `Edit ${word}` : `Add ${word}`);
 		const { contentEl } = this;
 		const submit = () => void this.submit();
+		// Mostly it is the amount that changes, and from when.
+		if (this.line) this.amountField(contentEl, submit);
+		if (this.byMonth)
+			new Setting(contentEl)
+				.setName("From")
+				.setDesc("Earlier months keep what they had.")
+				.addText((text) => {
+					text.inputEl.type = "month";
+					text.setValue(this.from).onChange((value) => (this.from = value.trim()));
+					onEnter(text.inputEl, submit);
+				});
 		new Setting(contentEl).setName("Name").addText((text) => {
 			text
 				.setPlaceholder(kind === "budget" ? "Electricity" : "Savings account")
@@ -282,18 +298,7 @@ export class LineModal extends Modal {
 					text.setValue(this.owner).onChange((value) => (this.owner = cleanCell(value)));
 					onEnter(text.inputEl, submit);
 				});
-		new Setting(contentEl)
-			.setName(kind === "budget" ? "Amount" : "Balance")
-			.setDesc(kind === "balance" ? "A debt as a positive amount." : "Of one payment.")
-			.addText((text) => {
-				text.inputEl.inputMode = "decimal";
-				text
-					.setPlaceholder("0.00")
-					.setValue(this.amount)
-					.onChange((value) => (this.amount = value));
-				onEnter(text.inputEl, submit);
-				if (this.line) window.setTimeout(() => text.inputEl.select(), 0);
-			});
+		if (!this.line) this.amountField(contentEl, submit);
 		new Setting(contentEl).setName("Note").addText((text) => {
 			text.setValue(this.note).onChange((value) => (this.note = cleanCell(value)));
 			onEnter(text.inputEl, submit);
@@ -305,6 +310,22 @@ export class LineModal extends Modal {
 				.setCta()
 				.onClick(submit),
 		);
+	}
+
+	private amountField(el: HTMLElement, submit: () => void): void {
+		const budget = this.snapshot.kind === "budget";
+		new Setting(el)
+			.setName(budget ? "Amount" : "Balance")
+			.setDesc(budget ? "Of one payment." : "A debt as a positive amount.")
+			.addText((text) => {
+				text.inputEl.inputMode = "decimal";
+				text
+					.setPlaceholder("0.00")
+					.setValue(this.amount)
+					.onChange((value) => (this.amount = value));
+				onEnter(text.inputEl, submit);
+				if (this.line) window.setTimeout(() => text.inputEl.select(), 0);
+			});
 	}
 
 	/** A text field that offers what other lines have there. */
@@ -415,15 +436,28 @@ export class LineModal extends Modal {
 		}
 		const key = this.line?.key ?? null;
 		const values = { provider: this.provider, account: this.account, every: this.every, due, label: this.label, category: this.category, type: this.type, owner: this.owner, cents, note: this.note, sort: this.sort, leeway: this.leeway, origin: this.origin, checked: this.checked, unit: this.unit, stopped: this.stopped, once: this.once, paid: this.paid, interest, repayment };
+		// Only what was changed in this dialog, so an amount saved in the meantime stays.
+		const opened = this.line;
+		const changed = opened ? (Object.fromEntries(Object.entries(values).filter(([field, value]) => (value ?? "") !== (opened[field as keyof Line] ?? ""))) as Partial<Line>) : {};
+		// Another month may have had another amount, so there everything that says what is paid counts.
+		if (this.byMonth && this.from !== this.shown) Object.assign(changed, { cents, every: this.every, due, interest, repayment });
+		if (opened && !Object.keys(changed).length) {
+			this.close();
+			return;
+		}
+		if (this.byMonth && !isMonth(this.from)) {
+			new Notice("Choose the month from which it changes.");
+			return;
+		}
 		this.saving = true;
-		const saved = await this.plugin.editLines(this.snapshot.path, (lines) => {
-			if (key === null) return [...lines, { ...values, key: newKey(this.label, lines), cells: [] }];
-			if (!lines.some((l) => l.key === key)) throw new Error(`"${this.label}" is no longer in the note.`);
-			// Only what was changed in this dialog, so an amount saved in the meantime stays.
-			const opened = this.line as Line;
-			const changed = Object.fromEntries(Object.entries(values).filter(([field, value]) => (value ?? "") !== (opened[field as keyof Line] ?? "")));
-			return lines.map((l) => (l.key === key ? { ...l, ...changed } : l));
-		});
+		const saved =
+			opened && this.byMonth
+				? await this.plugin.changeFrom(opened, changed, this.from)
+				: await this.plugin.editLines(this.snapshot.path, (lines) => {
+						if (key === null) return [...lines, { ...values, key: newKey(this.label, lines), cells: [] }];
+						if (!lines.some((l) => l.key === key)) throw new Error(`"${this.label}" is no longer in the note.`);
+						return lines.map((l) => (l.key === key ? { ...l, ...changed } : l));
+					});
 		this.saving = false;
 		if (saved) this.close();
 	}

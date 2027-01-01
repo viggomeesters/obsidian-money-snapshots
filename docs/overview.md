@@ -48,10 +48,17 @@ A line is short: who it is with, its type, the product and its labels. Everythin
 
 The **check box** in front of a line says whether it takes part in this month. Switched off, it stays in sight and counts again the month after.
 
-The menu of a line (•••) changes more than one month:
+Amounts are plain text, so nothing changes by accident. To change one, choose **Edit** in the menu of the line (•••) and say **From** which month it is different; that starts as the month on screen.
+
+- Earlier months keep what they had. When the month has no forecast of its own, it gets one: a copy with this change, which then counts until the next forecast starts, for at most a year.
+- Later forecasts follow as long as they had the same. One that already had another amount keeps it, and so does everything after it; a confirmed forecast stays as it was too. The message afterwards names that month.
+- A note, a source or another label that changes no total does not depend on the month: it changes in the whole forecast, without a new one.
+- A scenario only changes itself, so its *Edit* does not ask for a month.
+
+The menu also has:
 
 - **Stops from** this month, or **Last payment in** this month. The line stays in sight, struck through, and **Counts again** or its check box takes it back.
-- **Use this amount in later forecasts**.
+- **Use this amount in later forecasts**, also where they had another one.
 - **Belongs to** another home that the category already has. A new home is typed under *Edit* → *Belongs to*.
 
 The check box works on this forecast only; after a stop it lets the line count again from this month on, and keeps the months in between off.
@@ -60,7 +67,9 @@ The choices in the menu also change the later forecasts that hold the same line,
 
 ## Not every month
 
-A line that is paid per quarter, half-year or year has the amount of one payment, and the months it is paid in. Your bank pays the whole amount in those months and nothing in the others, so *Left after fixed costs* shows the month in which the bill really comes. In *Costs* it counts evenly in every month. That share follows the months in which the line takes part, so switching off the month of payment, or stopping a line right after it, makes the two differ over the year. *Side by side* and *What changed* compare the amounts per month. When you do not know the month yet, every month pays its share and the label says *spread*.
+A line that is paid per quarter, half-year or year has the amount of one payment, and the months it is paid in. The open month shows what every line comes to **per month**, so a quarterly bill of 300 stands there as 100, in every month. Choose **Per quarter** or **Per year** to see all lines and totals over that time; a one-off stays the same in each.
+
+Your bank pays the whole amount in the months of payment and nothing in the others. The twelve months and the actuals go by that, so they show the month in which the bill really comes. When it differs from the amounts per month, the line *At the bank in …* under the totals says what is left then. In *Costs* it counts evenly in every month. That share follows the months in which the line takes part, so switching off the month of payment, or stopping a line right after it, makes the two differ over the year. *Side by side* and *What changed* compare the amounts per month. When you do not know the month yet, every month pays its share and the label says *spread*.
 
 ## History
 
