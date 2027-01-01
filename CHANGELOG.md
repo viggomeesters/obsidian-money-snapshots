@@ -21,10 +21,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
-- What is left after fixed costs is the main amount of a month, for the forecast and the actuals; living and savings come after it (#37).
+- What is left after fixed costs is the main amount of a month, for the forecast and the actuals; living and savings come after it (#37). It replaces *Free for living*, which was the amount after fixed costs and savings; the `free` property in a note keeps that older meaning.
 - The cockpit opens on the overview. In a narrow pane only the open tab shows its name (#33).
-- Budget totals follow a line's labels where it has them; notes without labels keep their totals (#33).
-- *Monthly budget* is now *Months*, with the screens *Month* and *Trends*; a budget projection is called a forecast. *Budget and actual* moved from the dashboard to the month itself (#35).
+- Budget totals follow a line's labels where it has them; notes without labels keep their totals (#33). If you added columns of your own with a label's name, such as *Type*, *Paid*, *Once*, *Stopped*, *Skipped*, *Interest* or *Repayment*, they are now read as labels and can change the totals; rename them to keep them out.
+- A new budget note starts as a forecast (`status: projection`), also for the current month; it was `actual` unless the month was still ahead. Existing notes keep their status (#35).
+- *Monthly budget* is now *Months*, with the screens *Month* and *Trends*; a budget projection is called a forecast. The command *New budget snapshot* is now *New forecast* and keeps its hotkey. *Budget and actual* moved from the dashboard to the month itself (#35).
 - Larger amounts and text, which follow the text size of Obsidian. Snapshots are listed oldest first, and a month is compared with the month before it (#35).
 
 ## [0.4.0] - 2026-12-20
