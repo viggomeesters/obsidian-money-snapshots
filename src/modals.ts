@@ -192,7 +192,7 @@ export class LineModal extends Modal {
 		private readonly plugin: MoneySnapshots,
 		private readonly snapshot: Snapshot,
 		private readonly line: Line | null,
-		preset: { category?: string; type?: PositionType } = {},
+		preset: { category?: string; type?: PositionType; once?: boolean } = {},
 		/** The month on screen. */
 		month = "",
 	) {
@@ -216,7 +216,7 @@ export class LineModal extends Modal {
 		this.due = line?.due ?? "";
 		this.covers = line?.covers ?? "";
 		this.stopped = line?.stopped ?? "";
-		this.once = line?.once ?? false;
+		this.once = line?.once ?? preset.once ?? false;
 		this.paid = line?.paid ?? false;
 		const part = (cents: number | null | undefined) => (cents === null || cents === undefined ? "" : storeAmount(cents));
 		this.interest = part(line?.interest);

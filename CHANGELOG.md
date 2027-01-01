@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.9.0] - 2027-01-01
+
+### Added
+
+- One-offs in a block of their own above the categories of a month, income first and then costs. What is left without them stands under the totals, and a mark in the year shows in which months they make a difference (#57).
+
 ## [0.8.1] - 2027-01-01
 
 ### Changed
