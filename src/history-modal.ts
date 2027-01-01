@@ -40,8 +40,9 @@ export class HistoryModal extends Modal {
 		this.setTitle(this.single ? lineTitle(line) : this.topic.sort || lineTitle(line));
 		if (this.single) this.facts(el);
 		const snapshots = this.plugin.snapshots("budget");
-		const owners = ownersOf(snapshots, this.topic).filter(Boolean);
-		if (owners.length > 1) {
+		const all = ownersOf(snapshots, this.topic);
+		const owners = all.filter(Boolean);
+		if (all.length > 1) {
 			const row = el.createDiv({ cls: "fm-screens", attr: { role: "group" } });
 			for (const owner of [null, ...owners]) {
 				const active = (owner ?? "").toLowerCase() === (this.owner ?? "").toLowerCase();
@@ -141,10 +142,13 @@ export class HistoryModal extends Modal {
 		let current: HTMLElement | null = null;
 		for (const { month, spell, step, delta } of monthRows(spells, shiftMonth(span.to, -1))) {
 			const row = list.createEl("li", { cls: ["fm-ledger-row", step?.expected ? "is-expected" : "", month === now ? "is-now" : "", month !== last && month.endsWith("-01") ? "is-year" : ""] });
-			row.createSpan({ cls: "fm-ledger-month", text: month === last ? "" : month });
+			const when = row.createSpan({ cls: "fm-ledger-month" });
+			when.createSpan({ cls: month === last ? "fm-hidden" : [], text: month });
 			last = month;
 			if (!spell || !step) {
-				row.createSpan({ cls: "fm-ledger-what", text: "…", attr: { "aria-label": "Nothing noted" } });
+				const none = row.createSpan({ cls: "fm-ledger-what" });
+				none.createSpan({ text: "…", attr: { "aria-hidden": "true" } });
+				none.createSpan({ cls: "fm-hidden", text: "No amount" });
 				continue;
 			}
 			if (month <= now) current = row;

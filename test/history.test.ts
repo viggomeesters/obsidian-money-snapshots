@@ -147,3 +147,15 @@ test("a history reads month by month, with one empty row where nothing was noted
 	assert.deepEqual(rows, [["2026-01", "Oldnet", 4000, 0], ["2026-02", "Oldnet", 4000, 0], ["2026-03", "…", 0, 0], ["2026-06", "Newnet", 3500, 0], ["2026-07", "Newnet", 3600, 100], ["2026-08", "Newnet", 3600, 0]]);
 	assert.deepEqual(monthRows([], "2026-08"), []);
 });
+
+test("a history says nothing about months that were off or that nobody noted", () => {
+	const rows = (snapshots: Snapshot[], until: string) => monthRows(historyOf(snapshots, topicOf(net("", 0))), until).map((r) => `${r.month} ${r.step?.cents ?? "…"}`);
+	assert.deepEqual(rows([snap("2026-01", [net("Newnet", 3500, { skipped: "2026-03" })])], "2026-04"), ["2026-01 3500", "2026-02 3500", "2026-03 …", "2026-04 3500"]);
+	const far = rows([snap("2020-01", [net("Newnet", 4000)]), snap("2024-01", [net("Newnet", 5000)])], "2024-01");
+	assert.deepEqual([far.length, far[11], far[12], far[13]], [14, "2020-12 4000", "2021-01 …", "2024-01 5000"]);
+});
+
+test("a stop that is still ahead does not list a line twice", () => {
+	const ends = net("Newnet", 3500, { stopped: "2026-05" });
+	assert.deepEqual(short([snap("2026-01", [ends]), snap("2026-02", [ends], { partial: true })], net("", 0)), ["Newnet 2026-01..2026-04: 3500"]);
+});

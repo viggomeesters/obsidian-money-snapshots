@@ -66,7 +66,7 @@ A line that is paid per quarter, half-year or year has the amount of one payment
 
 ![The history of internet: a line in the chart per provider, and below it a row per month with the provider and the amount](images/history.png)
 
-Click the name of a line for its details and its history: every amount it had in your snapshots, a row per month with who it was with, the earliest first. The list opens at today. A new job follows the one before it, because the history goes by the *type* of a line and the person it is for. Click the label of the type, such as *Internet*, for the same list without the details of the line; *Everyone* adds the lines of the others. Months nobody noted anything about are one row with `…`.
+Click the name of a line for its details and its history: every amount it had in your snapshots, a row per month with who it was with, the earliest first. The list opens at today. A new job follows the one before it, because the history goes by the *type* of a line and the person it is for. Click the label of the type, such as *Internet*, for the same list without the details of the line; *Everyone* adds the lines of the others. Months without an amount are one row with `…`: nobody noted anything, or the line was switched off. With more than a year between two snapshots an amount runs on for a year, as in the charts.
 
 The history reads your confirmed snapshots and forecasts, never a scenario. Amounts are per month, also for a yearly bill. A line without a type has a history of its own, by its key. When a snapshot skips a line for three months or less and nobody took its place, the history runs on.
 
