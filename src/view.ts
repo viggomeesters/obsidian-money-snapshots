@@ -356,8 +356,11 @@ export class Cockpit {
 					return perLine(effects, "income", 1);
 				case "fixed":
 					return perCategory(effects, "fixed", 1);
-				case "free":
-					return [...whole(effects, "income", 1), ...(["fixed", "living", "later", "saving"] as Step[]).flatMap((s) => whole(effects, s, -1))];
+				case "free": {
+					const usual = effects.filter((e) => !e.line.once);
+					const { income, spent } = oneOffsOf(effects);
+					return [...whole(usual, "income", 1), { id: "one-off in", label: "One-off", cents: income, sign: 1 }, ...(["fixed", "living", "later", "saving"] as Step[]).flatMap((s) => whole(usual, s, -1)), { id: "one-off out", label: "One-off", cents: spent, sign: -1 }];
+				}
 				default:
 					return perLine(effects, total, 1);
 			}
@@ -1387,9 +1390,12 @@ export class Cockpit {
 				setIcon(name.createSpan({ cls: "fm-tag-icon", attr: { "aria-hidden": "true" } }), "zap");
 				name.createSpan({ text: "One-off" });
 				top.createDiv({ cls: "fm-group-sum", text: net ? this.plugin.delta(net) : this.plugin.money(0) });
-				const add = top.createEl("button", { cls: "fm-icon-button", attr: { type: "button", "aria-label": "Add a one-off" } });
-				setIcon(add, "plus");
-				add.addEventListener("click", () => new LineModal(this.plugin.app, this.plugin, selected, null, { once: true }).open());
+				// A one-off counts only in the first month of its forecast, so a month that carries on has no place for a new one.
+				if (at === selected.at) {
+					const add = top.createEl("button", { cls: "fm-icon-button", attr: { type: "button", "aria-label": "Add a one-off" } });
+					setIcon(add, "plus");
+					add.addEventListener("click", () => new LineModal(this.plugin.app, this.plugin, selected, null, { once: true }).open());
+				}
 				const ordered = byCategory(once, categoryOrder(once.map((l) => l.category), rules)).flatMap((g) => g.lines);
 				const sides = [
 					{ label: "Income", cents: income, lines: ordered.filter((l) => stepOf(l, rules) === "income") },
@@ -1400,8 +1406,8 @@ export class Cockpit {
 					const sub = group.createDiv({ cls: "fm-unit-head" });
 					sub.createSpan({ cls: "fm-unit-name", text: side.label });
 					sub.createSpan({ cls: "fm-group-sum", text: this.plugin.money(side.cents) });
-					// Every one-off is new; only one that the other forecast has too can differ.
-					for (const line of side.lines) this.lineRow(group, selected, line, old.get(line.key) ?? null, old.has(line.key), senseOf(line.category), at, sums.get(line.key), elsewhere.get(line.key), shares !== null);
+					// Next to the month before every one-off is new; next to another forecast of the same month that says something.
+					for (const line of side.lines) this.lineRow(group, selected, line, old.get(line.key) ?? null, old.has(line.key) || (!!before && compared?.month === month), senseOf(line.category), at, sums.get(line.key), elsewhere.get(line.key), shares !== null);
 				}
 			}
 			const usual = all.filter((l) => !l.once);
