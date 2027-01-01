@@ -341,11 +341,12 @@ export class Overview {
 			this.stepRow(list, "fixed", flow.fixed, "−");
 			this.totalRow(list, "Left after fixed costs", flow.afterFixed, true);
 			// Only what the month has: without living and savings it ends after the fixed costs.
-			if (flow.living) this.stepRow(list, "living", flow.living, "−", "your target for the month");
-			if (flow.living && (flow.later || flow.saving)) this.totalRow(list, "Left after living", flow.afterLiving);
-			if (flow.later) this.stepRow(list, "later", flow.later, "−");
-			if (flow.saving) this.stepRow(list, "saving", flow.saving, "−");
-			if (hasMore(flow)) this.totalRow(list, "Free", flow.free);
+			const has = (step: Step) => flow.effects.some((e) => e.step === step);
+			if (has("living")) this.stepRow(list, "living", flow.living, "−", "your target for the month");
+			if (has("living") && (has("later") || has("saving"))) this.totalRow(list, "Left after living", flow.afterLiving);
+			if (has("later")) this.stepRow(list, "later", flow.later, "−");
+			if (has("saving")) this.stepRow(list, "saving", flow.saving, "−");
+			if (has("living") || has("later") || has("saving")) this.totalRow(list, "Free", flow.free);
 			this.bridge(el, "What it does to your wealth", [
 				["Repayment of mortgage and loans", flow.repayment],
 				["Savings and investing", flow.saving],

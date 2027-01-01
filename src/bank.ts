@@ -8,6 +8,7 @@ import {
 	isMonth,
 	isDate,
 	linesIn,
+	linesOf,
 	parseAmount,
 	roleOf,
 	slug,
@@ -16,8 +17,10 @@ import {
 	titleOf,
 	type CategoryRule,
 	type Frontmatter,
+	type Line,
 	type Role,
 	type Snapshot,
+	type Step,
 } from "./model.ts";
 
 /** The header of the one table a bank month is read from; other tables in the note are passed by. */
@@ -247,17 +250,24 @@ export interface MonthResult {
 
 /**
  * The sums of one side of the comparison. A line counts where its forecast puts
- * it, such as a target with living, also when that line skips the month. Any
- * other goes with the forecast lines of its category when those all count in
- * one place, else by the category's role.
+ * it, such as a target with living, also when that line skips the month; upkeep
+ * that reached the bank was paid. Any other goes with the month's lines in its
+ * category when those all count in one place, else by the category's role.
  */
 export function resultFrom(compared: BudgetActual, side: "budget" | "actual", rules: CategoryRule[]): MonthResult {
-	const planned = (compared.budget?.lines ?? []).map((l) => ({ key: l.key, category: l.category.toLowerCase(), step: stepOf(l, rules) })).filter((l) => l.step !== "reserve");
-	const steps = new Map(planned.map((l) => [l.key, l.step]));
+	const { budget, month } = compared;
+	const steps = new Map((budget?.lines ?? []).map((l) => [l.key, stepOf({ ...l, paid: true }, rules)]));
+	/** The one place where the lines of a category count; null when there are none or several. */
+	const placeOf = (category: string): Step | null => {
+		const mine = (lines: Line[]) => lines.filter((l) => l.category.toLowerCase() === category.toLowerCase());
+		const counting = mine(budget ? linesIn(budget, month) : []);
+		// A category that only has lines without this month still says what it is for.
+		const places = new Set((counting.length ? counting : mine(budget ? linesOf(budget, month) : [])).map((l) => stepOf(l, rules)).filter((s) => s !== "reserve"));
+		return places.size === 1 ? [...places][0] : null;
+	};
 	let [income, out, fixed] = [0, 0, 0];
 	for (const row of compared.rows) {
-		const inCategory = new Set(planned.filter((l) => l.category === row.category.toLowerCase()).map((l) => l.step));
-		const usual = row.role !== "expense" ? null : inCategory.size === 1 ? [...inCategory][0] : "fixed";
+		const usual = row.role === "expense" ? (placeOf(row.category) ?? "fixed") : null;
 		for (const key of row.keys) {
 			if (row.role === "income") income += key[side];
 			else out += key[side];

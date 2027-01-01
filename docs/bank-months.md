@@ -70,7 +70,7 @@ The lines are read from the one table whose header is exactly `| Line | Category
 
 On the *Months* tab a bank month is the *Actual* of its month. It stands next to the forecast that counts in that month, by the same rule as the chart: a snapshot counts until the next one starts, for at most a year. It shows per category the forecast, the actual amount and the difference. Open a category to see it per key. A line whose key is in the budget is booked on that budget line, in the budget's category. A budget line that saw no money shows 0. Lines without a key count toward the budget line of a living category when it has just one (variable spending has no key); elsewhere they, and keys the budget does not have, get a row of their own.
 
-What is left after fixed costs is worked out the same way as in the forecast. A line with a key counts where its budget line counts, for example with living when that one is a *target*. Any other line in a cost category goes with the budget lines of that category when those all count in one place, and is a fixed cost otherwise. A note with only totals and no lines cannot tell them apart, so it shows no amount after fixed costs.
+What is left after fixed costs is worked out the same way as in the forecast. A line with a key counts where its budget line counts, for example with living when that one is a *target*; a payment on an upkeep line counts as paid. Any other line in a cost category goes with the lines of that category in the month when those all count in one place, and is a fixed cost otherwise. A note with only totals and no lines cannot tell them apart, so it shows no amount after fixed costs.
 
 *Accounts and checks* opens the same month on the bank tab, and *Next to the forecast* there brings you back.
 

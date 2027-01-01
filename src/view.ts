@@ -422,8 +422,8 @@ export class Cockpit {
 						el.createDiv({ cls: "fm-tip-title", text: atLabel(point.month, this.plugin.locale) });
 						el.createDiv({ cls: "fm-muted", text: `${snapshot.name}${snapshot.status === "projection" ? " · forecast" : ""}` });
 						tipRow(el, "Income", this.plugin.money(t.income), "fm-c-income is-line");
-						for (const g of [...groups].reverse()) tipRow(el, g.category, this.plugin.money(g.cents), this.categoryColour(g.category));
 						tipRow(el, "Left after fixed costs", this.plugin.money(t.afterFixed));
+						for (const g of [...groups].reverse()) tipRow(el, g.category, this.plugin.money(g.cents), this.categoryColour(g.category));
 					},
 				};
 			});

@@ -16,7 +16,7 @@ Budget categories are yours to rename, in any language: one per line as `Name = 
 | `income` | Counts as income. |
 | `expense` | Counts as fixed costs. A category the settings do not name is an expense too. |
 | `savings` | Set aside before living. |
-| `living` | Your budget for daily spending; taken from what is free for living. |
+| `living` | Your budget for daily spending; taken from what is left after fixed costs. |
 
 Example:
 

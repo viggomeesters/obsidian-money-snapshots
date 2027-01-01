@@ -374,4 +374,11 @@ test("a bank line follows the forecast of its category, also when that line skip
 	// The line stopped, or was a one-off of the month before, but was paid all the same.
 	assert.equal(actual(snap("2027-01", [...base, { ...food, stopped: "2027-01" }]), "2027-01", "| Shop | Health | 600.00 |  | food |\n")?.fixed, 0);
 	assert.equal(actual(snap("2027-01", [...base, line("sofa", "Housing", 80000, { leeway: "deferrable", once: true })]), "2027-02", "| Sofa | Housing | 800.00 |  | sofa |\n")?.fixed, 0);
+	// Without a key only the lines of the month count: not one that stopped, nor an old one-off.
+	assert.equal(actual(snap("2027-01", [...base, food, line("box", "Health", 8000, { stopped: "2027-02" })]), "2027-02", "| Shop | Health | 600.00 |  |  |\n")?.fixed, 0);
+	assert.equal(actual(snap("2027-01", [...base, line("tyres", "Transport", 40000, { leeway: "deferrable", once: true })]), "2027-02", "| Tax | Transport | 250.00 |  |  |\n")?.fixed, 25000);
+	// The target is switched off this month and bought without a key.
+	assert.equal(actual(snap("2027-01", [...base, { ...food, skipped: "2027-01" }]), "2027-01", "| Shop | Health | 600.00 |  |  |\n")?.fixed, 0);
+	// Upkeep that reached the bank is a cost that was paid, whatever else its category holds.
+	assert.equal(actual(snap("2027-01", [...base, line("fuel", "Transport", 15000, { leeway: "target" }), line("car", "Transport", 5000, { sort: "Upkeep" })]), "2027-01", "| Garage | Transport | 500.00 |  | car |\n")?.fixed, 50000);
 });

@@ -28,7 +28,7 @@ The months stand in rows of three, with the sum of the year above them. Each sho
 | Can wait | Costs with the leeway *deferrable*. |
 | Savings and investing | The role *savings*, and lines with the leeway *wealth*, such as an extra repayment. |
 
-What is left at the end is **Free**: the change of your bank balance. Below it stands what the month does to your wealth: repayment, savings and what is left on the bank.
+A step the month has no lines for is left out. What is left at the end is **Free**: the change of your bank balance. Below it stands what the month does to your wealth: repayment, savings and what is left on the bank.
 
 ## One month: forecast, scenarios and actual
 
