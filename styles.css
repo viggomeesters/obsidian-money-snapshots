@@ -134,12 +134,14 @@
 .fm-head {
 	display: flex;
 	flex-wrap: wrap;
-	align-items: center;
+	align-items: flex-start;
 	justify-content: space-between;
 	gap: var(--size-4-3);
 }
 
+/* A fixed basis: the length of the words never decides where the tools stand. */
 .fm-head-words {
+	flex: 1 1 320px;
 	min-width: 0;
 }
 

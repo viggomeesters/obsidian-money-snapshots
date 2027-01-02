@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.13.1] - 2027-01-02
+
+### Fixed
+
+- The buttons at the top of a month stay in the same place when you choose *Spread out* (#69).
+
 ## [0.13.0] - 2027-01-02
 
 The app reads as a cash book, after a second test round with simulated users, one of them a 78-year-old who only knows one on paper (#67).
