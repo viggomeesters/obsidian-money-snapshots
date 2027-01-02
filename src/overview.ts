@@ -7,7 +7,7 @@ import { categoryColour, lineChart, stackedBars, tipRow, type LinePoint } from "
 import { chip, screenHead, stepper, switcher } from "./head.ts";
 import { coversLabel, rhythm } from "./labels.ts";
 import { homesOf, inOrder } from "./order.ts";
-import { savingsKeys, savingsYear } from "./savings.ts";
+import { savingsYear } from "./savings.ts";
 import { yearBar } from "./year.ts";
 import type MoneySnapshots from "./main.ts";
 
@@ -359,24 +359,23 @@ export class Overview {
 
 	/** What the savings should hold by the forecast next to what they really hold, per month of the year on screen. */
 	private savings(grid: HTMLElement, year: string): void {
-		const keys = savingsKeys(this.plugin.bankMonths());
-		const rows = savingsYear(year, keys, this.budgets, this.plugin.snapshots("balance"), this.plugin.series(), this.rules).filter((r) => r.expected !== null || r.actual !== null);
+		const rows = savingsYear(year, this.plugin.bankMonths(), this.budgets, this.plugin.snapshots("balance"), this.plugin.series(), this.rules).filter((r) => r.expected !== null || r.actual !== null);
 		if (!rows.length) return;
-		const panel = this.panel(grid, "Savings, expected and real", "What you start with plus what the forecast leaves", { label: "Assets and debts", run: () => this.openTab("balance", "dashboard") });
+		const panel = this.panel(grid, "Savings, expected and real", "What you start with plus what the forecast adds", { label: "Assets and debts", run: () => this.openTab("balance", "dashboard") });
 		panel.addClass("fm-savings");
 		const table = panel.createDiv({ cls: "fm-table-wrap" }).createEl("table", { cls: "fm-table fm-adds-up" });
 		const head = table.createEl("thead").createEl("tr");
 		head.createEl("th", { text: "Month", attr: { scope: "col" } });
-		const columns = ["Start", "Left over", "Expected", "Real", "Difference"];
-		for (const text of columns) head.createEl("th", { cls: ["fm-num", text === "Start" || text === "Left over" ? "fm-wide" : ""], text, attr: { scope: "col" } });
+		for (const text of ["Start", "Added", "Expected", "Real", "Difference"]) head.createEl("th", { cls: ["fm-num", text === "Start" || text === "Added" ? "fm-wide" : ""], text, attr: { scope: "col" } });
 		const tbody = table.createEl("tbody");
 		for (const row of rows) {
 			const tr = tbody.createEl("tr");
 			const open = tr.createEl("th", { attr: { scope: "row" } }).createEl("button", { cls: "fm-link", text: this.monthName(row.month), attr: { type: "button", "aria-label": `Open ${atLabel(row.month, this.plugin.locale)}` } });
 			open.addEventListener("click", () => this.openMonth(row.month, "liquidity"));
 			const whole = (cents: number | null) => (cents === null ? "–" : this.money(cents, true));
-			tr.createEl("td", { cls: ["fm-num fm-wide", row.noted ? "" : "fm-muted"], text: whole(row.start) });
-			tr.createEl("td", { cls: "fm-num fm-wide", text: row.left === null ? "–" : this.plugin.delta(row.left, true) || whole(0) });
+			const start = tr.createEl("td", { cls: ["fm-num fm-wide", row.noted ? "" : "fm-muted"], text: whole(row.start) });
+			if (!row.noted && row.start !== null) start.createSpan({ cls: "fm-hidden", text: " expected" });
+			tr.createEl("td", { cls: "fm-num fm-wide", text: row.added === null ? "–" : this.plugin.delta(row.added, true) || whole(0) });
 			tr.createEl("td", { cls: ["fm-num", row.actual === null ? "" : "fm-muted"], text: whole(row.expected) });
 			tr.createEl("td", { cls: "fm-num", text: whole(row.actual) });
 			tr.createEl("td", { cls: ["fm-num", (row.difference ?? 0) <= -50 ? "fm-negative" : ""], text: row.difference === null ? "–" : this.plugin.delta(row.difference, true) || whole(0) });
