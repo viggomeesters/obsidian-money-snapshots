@@ -82,7 +82,7 @@ const TYPE_LABEL: Record<PositionType, string> = { asset: "Assets", debt: "Debts
 
 const PERSPECTIVES: (Choice<Perspective> & { hint: string })[] = [
 	{ id: "liquidity", label: "As paid", hint: "Every amount in the month it is really paid" },
-	{ id: "costs", label: "Spread out", hint: "Every amount spread over the months it is for, so a yearly bill counts a little every month" },
+	{ id: "costs", label: "Spread out", hint: "A yearly bill counts a little every month" },
 	{ id: "basic", label: "Usual month", hint: "Spread out, and without one-offs" },
 ];
 
