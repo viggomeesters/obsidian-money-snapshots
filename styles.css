@@ -2344,6 +2344,11 @@ textarea.fm-setting-area {
 	}
 }
 
+/* Six columns need the whole width of the dashboard. */
+.fm-savings {
+	grid-column: 1 / -1;
+}
+
 /* Does a month add up: the start and the sum give way first on a narrow pane. */
 .fm-adds-up tbody th .fm-muted,
 .fm-adds-up td .fm-muted {

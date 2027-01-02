@@ -1807,9 +1807,9 @@ export function formatMoney(cents: number, currency: string, locale?: string, wh
 }
 
 /** `+€ 150` or `−€ 20`; empty for no change. */
-export function formatDelta(cents: number, currency: string, locale?: string): string {
-	if (cents === 0) return "";
-	return `${cents > 0 ? "+" : "−"}${formatMoney(Math.abs(cents), currency, locale)}`;
+export function formatDelta(cents: number, currency: string, locale?: string, whole = false): string {
+	if (cents === 0 || (whole && Math.abs(cents) < 50)) return "";
+	return `${cents > 0 ? "+" : "−"}${formatMoney(Math.abs(cents), currency, locale, whole)}`;
 }
 
 /** The snapshot a year is measured from: the last one on or before January 1st when it is at most three months old, else the first of that year. Null when that is the snapshot itself or nothing. */
