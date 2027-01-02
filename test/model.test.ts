@@ -19,6 +19,7 @@ import {
 	previousOf,
 	slug,
 	sortSnapshots,
+	yearStart,
 	storeAmount,
 	toSnapshot,
 	totalProperties,
@@ -390,4 +391,17 @@ test("a snapshot is known by its category, with the finance property as fallback
 	assert.equal(kindInText("---\ncategory: finance-balance\n---\n"), "balance");
 	assert.equal(kindInText("---\ncategory: finance-balance\nfinance: budget\n---\n"), "balance");
 	assert.equal(kindInText("---\ncategory: source\nfinance: budget\n---\n"), "budget");
+});
+
+test("net worth is measured from the turn of the year, or the first balance in it", () => {
+	const at = (date: string) => {
+		const s = toSnapshot(`${date}.md`, { finance: "balance", date, status: "actual" }, "| Position | Type | Amount |\n| --- | --- | ---: |\n| Savings | asset | 1 |\n");
+		assert.ok(s);
+		return s;
+	};
+	const [old, turn, spring, end] = ["2024-06-01", "2025-12-30", "2026-04-18", "2026-12-14"].map(at);
+	assert.equal(yearStart(end, [old, turn, spring, end])?.at, "2025-12-30");
+	assert.equal(yearStart(end, [old, spring, end])?.at, "2026-04-18");
+	// Nothing to measure from: the first one of its year, with only a much older one before it.
+	assert.equal(yearStart(spring, [old, spring, end]), null);
 });

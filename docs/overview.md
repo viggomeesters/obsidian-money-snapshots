@@ -1,14 +1,15 @@
 # Overview
 
-![The start of the overview: Cash flow, Costs and Wealth as blocks with one number each, the twelve months of the year, and below them a dashboard](images/overview-start.png)
+![The start of the overview: what comes in, goes out and is left over this year, and the net worth, as blocks with one number each; the twelve months of the year, and below them a dashboard](images/overview-start.png)
 
-The first tab looks at the same money in three ways:
+The first tab reads as a cash book. Four blocks give the year on screen, and this month under it:
 
-- **Cash flow**: what comes in, what leaves the bank and what is left.
-- **Costs**: what the month really costs. With upkeep and depreciation, without repayment, saving and investing.
-- **Wealth**: what you own minus what you owe.
+- **Comes in**: everything you receive.
+- **Goes out**: everything that leaves the bank: fixed costs, living, extras and savings.
+- **Left over**: the first minus the second. Without a living budget or savings it is *Left after fixed costs*.
+- **Net worth**: what you own minus what you owe.
 
-Click a block to go down: the year, a month, a category, one line. The path at the top brings you back. The twelve months below the blocks open a month itself, with its forecast and actual; the arrows next to them go to another year.
+These are the amounts of the forecast; what the bank says of a closed month stands in the twelve months below them. Click a block to go down: the year, a month, a category, one line. The switch in the year and the month shows the same money as **Real costs**: with upkeep and depreciation, without repayment, saving and investing. The path at the top brings you back. The twelve months below the blocks open a month itself, with its forecast and actual; the arrows next to them go to another year.
 
 Below the months is a dashboard:
 
@@ -23,41 +24,41 @@ Every screen with something to show has the same top: the title and what it is a
 
 ![The year 2027: the sum above, and the twelve months in rows of three with one month short](images/overview-year.png)
 
-The months stand in rows of three, with the sum of the year above them. Each shows what is left after fixed costs, and after everything when there is a living budget or savings; a month that is short is red and named, and so is one where *Free* drops below zero. A dashed block is a forecast. A month in which no snapshot counts is empty and stays out of the sum. A budget snapshot counts until the next one starts, as on the *Months* tab. *Costs* shows the same year by what each month costs.
+The months stand in rows of three, with the sum of the year above them. Each shows what is left after fixed costs, and after everything when there is a living budget or savings; a month that is short is red and named, and so is one where *Left over* drops below zero. A dashed block is a forecast. A month in which no snapshot counts is empty and stays out of the sum. A budget snapshot counts until the next one starts, as on the *Months* tab. Below the blocks the year stands as a table: what comes in, goes out and is left over per month, with the total. *Real costs* shows the same year by what each month costs.
 
 ## The month
 
-![February in steps: income, fixed costs, living, what can wait and savings, with what is left after each](images/overview-month.png)
+![February in steps: income, fixed costs, living, extras and savings, with what is left after each](images/overview-month.png)
 
 | Step | Lines |
 | --- | --- |
 | Income | Categories with the role *income*. |
 | Fixed costs | Every cost that is not one of the steps below. |
 | Living | The role *living*, and costs with the leeway *target*. |
-| Can wait | Costs with the leeway *deferrable*. |
+| Extras | Costs with the leeway *deferrable*. |
 | Savings and investing | The role *savings*, and lines with the leeway *wealth*, such as an extra repayment. |
 
-A step the month has no lines for is left out. What is left at the end is **Free**: the change of your bank balance. Below it stands what the month does to your wealth: repayment, savings and what is left on the bank.
+A step the month has no lines for is left out. What is left at the end is **Left over**: the change of your bank balance. Below the steps the month stands as one sum: what comes in, goes out and is left over. Below it stands what the month does to your wealth: repayment, savings and what is left on the bank.
 
 ## One month: forecast, scenarios and actual
 
 ![February 2027 on the Months tab: the year as twelve blocks, the forecast with a scenario and the actual next to it, and the lines with a check box each](images/budget-snapshot.png)
 
-Everything lands on a month. The *Months* tab opens on a month, with the arrows at the top for the one before and after. Under the title stands the year as twelve blocks, January to December, each with what the forecast leaves after fixed costs. A month that is short after living and savings says so in red: by the forecast, or by the bank once the month is complete. The switch at the top chooses between [cash flow, costs and usual month](#cash-flow-costs-and-usual-month). Under *Cash flow* a check mark gives what it really was. Below the year you choose what you see of the month:
+Everything lands on a month. The *Months* tab opens on a month, with the arrows at the top for the one before and after. Under the title stands the year as twelve blocks, January to December, each with what is left after fixed costs and below it what is left after everything; a month that ends short says so in red. Both amounts are the forecast, and those of the bank once the month is complete: such a month has a check mark. A dotted circle is a bank month that is not complete yet. The switch at the top chooses between [as paid, spread out and usual month](#as-paid-spread-out-and-usual-month). Below the year you choose what you see of the month:
 
 - **Forecast**: what you expect. One forecast counts per month. A month without its own carries on from the one before; *Forecast for this month only* makes it one, and the months after then follow that new one.
-- **Scenario**: pick one from the menu, or make a new one: as many as you like, each a copy you can change freely. They count nowhere and show the difference with the forecast. While one is open next to the forecast of a month, a bar at the bottom names it, says what it leaves free and leads back to the forecast. *Make this the forecast* swaps the two.
-- **Actual**: what the bank says once the month is closed, per category next to the forecast, as *Cash flow*. Once the month is complete and has a forecast, the first line says how much more or less went out, and which category went over most. It comes from a [bank month](bank-months.md).
+- **Scenario**: pick one from the menu, or make a new one: as many as you like, each a copy you can change freely. They count nowhere and show the difference with the forecast. While one is open next to the forecast of a month, a bar at the bottom names it, says what is left over with it and leads back to the forecast. *Make this the forecast* swaps the two.
+- **Actual**: what the bank says once the month is closed, per category next to the forecast, *As paid*; back on the forecast the view you had returns. Once the month is complete and has a forecast, the first line says how much more or less went out, and which category went over most. It comes from a [bank month](bank-months.md).
 
-Click **Left after fixed costs**, **Income** or **Fixed costs** for the calculation behind it:
+Three amounts stand on top: **Comes in**, **Goes out** and **Left over**. Below them smaller the parts: fixed costs, what is left after them, living, extras and savings. Click one for the calculation behind it. Under the lines of the month the same sum closes it, as in a cash book.
 
 ![What is left in February 2027: income, each group of fixed costs and the result, with the change from January](images/calculation.png)
 
-A line is short: who it is with, its type as the only label, and in quiet words the product and whose it is; under *Cash flow* also when a quarterly or yearly payment falls. Everything else, such as the leeway, the account and the note, is one click away. Lines that stopped are folded away at the end of their category.
+A line is short: who it is with, its type as the only label, and in quiet words the product and whose it is; under *As paid* also when a quarterly or yearly payment falls. Everything else, such as the leeway, the account and the note, is one click away. Lines that stopped are folded away at the end of their category.
 
 What belongs together stands together, whatever the order in the note. Within a category, or a home, the salary comes first, then the mortgage, rent and loans, then energy, water, internet and phone, then taxes, insurance, upkeep and depreciation. Other types follow by name, so all domain names stand next to each other. Lines of one type are sorted by home, person, provider and name.
 
-**One-offs**, such as a bonus, a refund or a single bill, stand together in a block above the categories: income first, then costs, with their category next to them. The sum of the block is what they do to the month. The first amount and *Free after everything* say what is left without them, and a mark in the year shows in which months they change that first amount. The calculation behind *Free after everything* says how much of each amount is one-off; in the others they are a line of their own. Turn on *One-off* under *Edit* to put a line there.
+**One-offs**, such as a bonus, a refund or a single bill, stand together in a block above the categories: income first, then costs, with their category next to them. The sum of the block is what they do to the month. *Left after fixed costs* and *Left over* say what is left without them. The calculation behind *Left over* says how much of each amount is one-off; in the others they are a line of their own. Turn on *One-off* under *Edit* to put a line there.
 
 The **check box** in front of a line says whether it takes part in this month. Switched off, it stays in sight and counts again the month after.
 
@@ -78,15 +79,15 @@ The check box works on this forecast only; after a stop it lets the line count a
 
 The choices in the menu also change the later forecasts that hold the same line, by key and name; confirmed ones stay as they were.
 
-## Cash flow, costs and usual month
+## As paid, spread out and usual month
 
 The switch at the top of the *Months* tab says how you look at the months. The twelve blocks, the totals, the lines and the scenarios all follow.
 
-- **Cash flow**: what your bank really receives and pays in the month. A quarterly bill of 300 stands there as 300 in the month it comes and as nothing in the others, so months differ. The actuals stand here.
-- **Costs**: every amount in the month it is for. The same bill is 100 in every month, so months look alike and a change stands out.
-- **Usual month**: the same as *Costs*, without anything that is a one-off.
+- **As paid**: what your bank really receives and pays in the month. A quarterly bill of 300 stands there as 300 in the month it comes and as nothing in the others, so months differ. The app starts here, and the actuals stand here.
+- **Spread out**: every amount in the month it is for. The same bill is 100 in every month, so months look alike and a change stands out.
+- **Usual month**: the same as *Spread out*, without anything that is a one-off.
 
-*Cash flow* and *Costs* hold the same lines, income and repayment included; only the month differs. (The *Costs* of the overview go one step further: no repayment, and upkeep and wear in it.)
+*As paid* and *Spread out* hold the same lines, income and repayment included; only the month differs. (The *Real costs* of the overview go one step further: no repayment, and upkeep and wear in it.)
 
 A line that is paid per quarter, half-year or year is spread by itself: **Paid** says how often, and its amount is that of one payment. When a payment is for other months than the one it is paid in, say so under *Edit* → **Is for**:
 
@@ -98,13 +99,13 @@ A line that is paid per quarter, half-year or year is spread by itself: **Paid**
 | The whole calendar year | A tax refund for 2027 that is paid in ten parts from March on, or a yearly bonus. |
 | Other months | A first payment for the middle of January to the end of February: `2027-01-15 to 2027-02-28`. |
 
-Under *Costs* the payment then counts in those months. It looks like any other line: when something is paid stands under *Cash flow* and in the details of the line. The check box switches the cost of the month on screen, *Edit* and the menu work on the month it is paid in. A payment for several months, such as a quarter, is switched off under *Cash flow*. A scenario counts as if its changes hold for those payments too. The payment before the first one that says so counts in its own month, so nothing counts twice or falls out.
+Under *Spread out* the payment then counts in those months. It looks like any other line: when something is paid stands under *As paid* and in the details of the line. The check box switches the cost of the month on screen, *Edit* and the menu work on the month it is paid in. A payment for several months, such as a quarter, is switched off under *As paid*. A scenario counts as if its changes hold for those payments too. The payment before the first one that says so counts in its own month, so nothing counts twice or falls out.
 
-A one-off for several months, such as a bonus for the year, is no one-off under *Costs*: it stands in its category with its share per month. Under *Cash flow* it stands in the block *One-off* in the month it is paid.
+A one-off for several months, such as a bonus for the year, is no one-off under *Spread out*: it stands in its category with its share per month. Under *As paid* it stands in the block *One-off* in the month it is paid.
 
 A payment is found up to two years after the month it is for. With months of your own every payment of the line goes to those months. Let the line stop after its last payment, or later payments go there too.
 
-In the *Costs* of the overview, expenses follow the same months; income stands there in the month it comes in. A line's share follows the months in which it takes part, so switching off the month of payment, or stopping a line right after it, makes the two differ over the year. *Side by side* and *What changed* compare the amounts per month. When you do not know the month yet, every month pays its share and the line says *month unknown* (*spread* in the overview and the history).
+In the *Real costs* of the overview, expenses follow the same months; income stands there in the month it comes in. A line's share follows the months in which it takes part, so switching off the month of payment, or stopping a line right after it, makes the two differ over the year. *Side by side* and *What changed* compare the amounts per month. When you do not know the month yet, every month pays its share and the line says *month unknown* (*spread* in the overview and the history).
 
 ## History
 
@@ -116,14 +117,14 @@ The history reads your confirmed snapshots and forecasts, never a scenario. Amou
 
 ## How the three fit together
 
-![March by its costs, with the way from costs to what leaves the bank](images/overview-costs.png)
+![March by its real costs, with the way from costs to what leaves the bank](images/overview-costs.png)
 
-- Added to your wealth = free + repayment + savings and investing.
-- Leaves the bank = costs − upkeep and depreciation that were not paid + payments from what was set aside + repayment + savings and investing ± what is paid in another month than it is for.
+- Added to your net worth = left over + repayment + savings and investing.
+- Goes out = real costs − upkeep and depreciation that were not paid + payments from what was set aside + repayment + savings and investing ± what is paid in another month than it is for.
 
-**Upkeep and depreciation** (a line with the type `Upkeep` or `Depreciation`) are a cost every month, while nothing leaves the bank. The line says *set aside, not paid*, and its category how much of the sum that is. When you really pay for it, add a line of the same type with *Paid* on, usually as a one-off: it leaves the bank. Does the same snapshot also set an amount aside for that type, then that amount is the cost and the payment is not counted as a cost again. Without such an amount the payment itself is the cost.
+**Upkeep and depreciation** (a line with the type `Upkeep` or `Depreciation`) are a cost every month, while nothing leaves the bank. The line says *set aside, not paid*, and its category how much that is next to its sum. When you really pay for it, add a line of the same type with *Paid* on, usually as a one-off: it leaves the bank. Does the same snapshot also set an amount aside for that type, then that amount is the cost and the payment is not counted as a cost again. Without such an amount the payment itself is the cost.
 
-**A mortgage or loan** split into interest and repayment counts in Costs with the interest only. Such a payment stands under the costs, whatever its leeway; the repayment is what builds wealth. Without a split the whole amount counts as a cost, and a line with the type `Mortgage` or `Loan` says so.
+**A mortgage or loan** split into interest and repayment counts in *Real costs* with the interest only. Such a payment stands under the costs, whatever its leeway; the repayment is what builds wealth. Without a split the whole amount counts as a cost, and a line with the type `Mortgage` or `Loan` says so.
 
 **One-off lines**, such as a bonus or a sale, count only in the first month of their snapshot. A copy for another month leaves them behind.
 

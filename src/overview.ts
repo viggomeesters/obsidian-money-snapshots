@@ -28,16 +28,16 @@ export interface Nav {
 export const HOME: Nav = { lens: null, year: null, month: null, step: null, category: null, line: null };
 
 export const LENS_INFO: Record<Lens, { label: string; icon: string }> = {
-	liquidity: { label: "Cash flow", icon: "wallet" },
-	costs: { label: "Costs", icon: "receipt" },
-	wealth: { label: "Wealth", icon: "landmark" },
+	liquidity: { label: "In and out", icon: "wallet" },
+	costs: { label: "Real costs", icon: "receipt" },
+	wealth: { label: "Net worth", icon: "landmark" },
 };
 
 const STEP_INFO: Record<Step, { label: string; icon: string }> = {
-	income: { label: "Income", icon: "arrow-down-to-line" },
+	income: { label: "Comes in", icon: "arrow-down-to-line" },
 	fixed: { label: "Fixed costs", icon: "house" },
 	living: { label: "Living", icon: "shopping-basket" },
-	later: { label: "Can wait", icon: "hourglass" },
+	later: { label: "Extras", icon: "gift" },
 	saving: { label: "Savings and investing", icon: "piggy-bank" },
 	reserve: { label: "Upkeep and depreciation", icon: "wrench" },
 };
@@ -174,7 +174,7 @@ export class Overview {
 		crumb("Overview", HOME);
 		if (nav.lens === "wealth") {
 			const top = { ...HOME, lens: nav.lens };
-			if (nav.step !== null) crumb("Wealth", top);
+			if (nav.step !== null) crumb(LENS_INFO.wealth.label, top);
 			if (nav.line !== null) crumb(nav.category || "No group", { ...nav, line: null });
 		} else if (nav.lens && nav.month) {
 			const year = { ...HOME, lens: nav.lens, year: nav.year };
@@ -212,34 +212,27 @@ export class Overview {
 		// Before the first snapshot there is no month to show yet: the first one ahead stands in.
 		const flow = monthFlow(this.budgets, month, this.rules) ?? (this.budgets.length ? monthFlow(this.budgets, currentOf(this.budgets, this.today).at, this.rules) : null);
 		const shown = this.nav.year ?? (flow?.month ?? month).slice(0, 4);
-		this.top(el, `Overview ${shown}`, "How the year goes, by what the bank pays");
+		this.top(el, `Overview ${shown}`, "What comes in, what goes out and what is left, by the forecast");
 		const grid = el.createDiv({ cls: "fm-blocks is-start" });
-		const year = flow ? yearFlow(this.budgets, flow.month.slice(0, 4), this.rules) : null;
-		const at = flow ? atLabel(flow.month, this.plugin.locale) : "";
-		const open = (lens: Lens) => () => (lens === "wealth" ? this.go({ ...HOME, lens }) : flow ? this.go({ ...HOME, lens, year: flow.month.slice(0, 4) }) : this.openTab("budget"));
-		const none = ["No budget snapshot yet"];
-		this.block(grid, {
-			...LENS_INFO.liquidity,
-			cls: "is-liquidity",
-			value: flow ? this.money(flow.afterFixed, true) : "–",
-			short: !!flow && flow.afterFixed < 0,
-			sub: flow && year ? [`${flow.afterFixed < 0 ? "Short" : "Left"} after fixed costs in ${at}`, `${this.money(year.sum.afterFixed, true)} over ${year.year}`] : none,
-			run: open("liquidity"),
-		});
-		this.block(grid, {
-			...LENS_INFO.costs,
-			cls: "is-costs",
-			value: flow ? this.money(flow.costs, true) : "–",
-			sub: flow && year ? [at, `${this.money(year.sum.costs, true)} over ${year.year}`] : none,
-			run: open("costs"),
-		});
+		const year = yearFlow(this.budgets, shown, this.rules);
+		const known = year.months.flatMap((m) => (m.flow ? [m.flow] : []));
+		const more = known.some(hasMore);
+		// The year on screen, and of this year also the month we are in.
+		const now = known.find((f) => f.month === month);
+		const at = now ? this.monthName(month) : "";
+		const some = known.length && known.length < 12 ? [`over ${this.count(known.length, "month")}`] : [];
+		const amount = (o: BlockOptions, cents: number, sub: string[]) =>
+			this.block(grid, { ...o, value: known.length ? this.money(cents, true) : "–", sub: known.length ? [...some, ...sub] : ["No budget snapshot yet"], run: () => (known.length ? this.go({ ...HOME, lens: "liquidity", year: shown }) : this.openTab("budget")) });
+		const block = (label: string, icon: string, cls: string): BlockOptions => ({ label, icon, cls, value: "", run: () => undefined });
+		amount(block("Comes in", "arrow-down-to-line", "is-wealth"), year.sum.income, now ? [`${this.money(now.income, true)} in ${at}`] : []);
+		amount(block("Goes out", "arrow-up-from-line", "is-costs"), year.sum.out, now ? [`${this.money(now.out, true)} in ${at}`] : []);
+		amount({ ...block(more ? "Left over" : "Left after fixed costs", "wallet", "is-liquidity"), short: year.sum.free < 0 }, year.sum.free, now ? [`${this.money(now.free, true)} in ${at}`] : []);
 		const balance = this.balances.length ? currentOf(this.balances, this.today) : null;
 		this.block(grid, {
 			...LENS_INFO.wealth,
-			cls: "is-wealth",
 			value: balance ? this.money(balanceTotals(balance.lines).net, true) : "–",
-			sub: balance ? [atLabel(balance.at, this.plugin.locale)] : ["No assets and debts snapshot yet"],
-			run: balance ? open("wealth") : () => this.openTab("balance"),
+			sub: balance ? ["What you own minus what you owe", atLabel(balance.at, this.plugin.locale)] : ["No assets and debts snapshot yet"],
+			run: balance ? () => this.go({ ...HOME, lens: "wealth" }) : () => this.openTab("balance"),
 		});
 		if (this.budgets.length || this.plugin.bankMonths().length) yearBar(el, this.plugin, shown, null, (to) => this.openMonth(to, "liquidity"), (to) => this.go({ ...HOME, year: to }));
 		this.dashboard(el, shown, month);
@@ -318,7 +311,7 @@ export class Overview {
 	}
 
 	private comingUp(grid: HTMLElement, ahead: Ahead[]): void {
-		const panel = this.panel(grid, "Coming up", "Next six months");
+		const panel = this.panel(grid, "Coming up", "What is different in the next six months");
 		if (!ahead.length) return this.nothing(panel, "Nothing out of the ordinary.");
 		const list = panel.createDiv({ cls: "fm-ahead" });
 		const WHAT: Record<Ahead["what"], string> = { short: "short after fixed costs", once: "one-off", yearly: "", stops: "stops, per month" };
@@ -369,32 +362,32 @@ export class Overview {
 		const years = yearsOf(this.budgets, this.today);
 		const at = years.indexOf(year);
 		const partly = data.counted < 12 ? ` · ${data.counted} of 12 months have a snapshot` : "";
-		const tools = this.head(el, `${LENS_INFO[lens].label} ${year}`, partly.replace(/^ · /, ""));
+		const tools = this.head(el, `${LENS_INFO[lens].label} ${year}`, `${lens === "costs" ? "What living costs: no savings or repayment, but the wear of your things" : "What comes in and goes out by the forecast"}${partly}`);
 		const step = (index: number) => (at !== -1 && years[index] ? { year: years[index] } : null);
 		this.tools(tools, lens, step(at - 1), step(at + 1), "year");
 		if (!data.counted) return this.nothing(el, "No budget snapshot counts in this year.");
 		const known = data.months.flatMap((m) => (m.flow ? [m.flow] : []));
-		const sum = el.createDiv({ cls: "fm-sum" });
+		const sum = el.createDiv({ cls: ["fm-sum", lens === "liquidity" && known.some(hasMore) ? "is-four" : ""] });
 		const tile = (label: string, cents: number, main = false) => {
 			const item = sum.createDiv({ cls: ["fm-sum-item", main ? "is-main" : ""] });
 			item.createDiv({ cls: "fm-sum-label", text: label });
 			item.createDiv({ cls: ["fm-sum-value", cents < 0 ? "fm-negative" : ""], text: this.money(cents, true) });
 		};
 		if (lens === "liquidity") {
-			tile("After fixed costs", data.sum.afterFixed, true);
-			const later = known.some((f) => f.later || f.saving);
-			if (later && known.some((f) => f.living)) tile("After living", data.sum.afterLiving);
-			if (known.some(hasMore)) tile("Free", data.sum.free);
+			tile("Comes in", data.sum.income);
+			tile("Goes out", data.sum.out);
+			if (known.some(hasMore)) tile("Left over", data.sum.free, true);
+			tile("Left after fixed costs", data.sum.afterFixed, !known.some(hasMore));
 			const short = known.filter((f) => f.afterFixed < 0);
 			const names = (flows: MonthFlow[]) => flows.map((f) => this.monthName(f.month)).join(", ");
 			const below = known.filter((f) => f.afterFixed >= 0 && f.free < 0);
 			if (short.length || below.length) {
 				const warning = el.createDiv({ cls: "fm-short-note" });
 				setIcon(warning.createSpan({ cls: "fm-check-icon" }), "triangle-alert");
-				warning.createSpan({ text: [short.length ? `Short after fixed costs in ${names(short)}.` : "", below.length ? `Free is below zero in ${names(below)}.` : ""].filter(Boolean).join(" ") });
+				warning.createSpan({ text: [short.length ? `Short after fixed costs in ${names(short)}.` : "", below.length ? `Short after everything in ${names(below)}.` : ""].filter(Boolean).join(" ") });
 			}
 		} else {
-			tile("Costs", data.sum.costs, true);
+			tile("Real costs", data.sum.costs, true);
 			tile("Per month", Math.round(data.sum.costs / data.counted));
 			if (data.sum.costReserve) tile("Of which upkeep and depreciation", data.sum.costReserve);
 		}
@@ -420,6 +413,22 @@ export class Overview {
 			if (lens === "liquidity" && hasMore(flow) && flow.free < 0) block.createSpan({ cls: "fm-block-sub fm-negative", text: `${this.money(flow.free, true)} after everything` });
 			if (now) block.querySelector(".fm-block-head")?.createSpan({ cls: "fm-tag", text: "Now" });
 		}
+		if (lens === "liquidity") this.cashYear(el, data);
+	}
+
+	/** The year as a cash book: every month with what comes in, goes out and is left, and the total below. */
+	private cashYear(el: HTMLElement, data: YearFlow): void {
+		const table = el.createDiv({ cls: "fm-table-wrap fm-cash-year" }).createEl("table", { cls: "fm-table" });
+		const head = table.createEl("thead").createEl("tr");
+		for (const text of ["Month", "Comes in", "Goes out", "Left over"]) head.createEl("th", { cls: text === "Month" ? "" : "fm-num", text, attr: { scope: "col" } });
+		const tbody = table.createEl("tbody");
+		const row = (label: string, flow: Flow, cls: string) => {
+			const tr = tbody.createEl("tr", { cls });
+			tr.createEl("th", { text: label, attr: { scope: "row" } });
+			for (const cents of [flow.income, flow.out, flow.free]) tr.createEl("td", { cls: ["fm-num", cents < 0 ? "fm-negative" : ""], text: this.money(cents) });
+		};
+		for (const { month, flow } of data.months) if (flow) row(this.monthName(month), flow, "");
+		row(`Total ${data.year}`, data.sum, "fm-row-total");
 	}
 
 	// --- Month ---
@@ -457,18 +466,22 @@ export class Overview {
 			if (has("living") && (has("later") || has("saving"))) this.totalRow(list, "Left after living", flow.afterLiving);
 			if (has("later")) this.stepRow(list, "later", flow.later, "−");
 			if (has("saving")) this.stepRow(list, "saving", flow.saving, "−");
-			if (has("living") || has("later") || has("saving")) this.totalRow(list, "Free", flow.free);
-			this.bridge(el, "What it does to your wealth", [
+			if (has("living") || has("later") || has("saving")) this.totalRow(list, "Left over", flow.free);
+			this.bridge(el, "In and out", [
+				["Comes in", flow.income],
+				["Goes out", -flow.out],
+			], ["Left over", flow.free]);
+			this.bridge(el, "What it does to your net worth", [
 				["Repayment of mortgage and loans", flow.repayment],
 				["Savings and investing", flow.saving],
 				["Left on the bank", flow.free],
-			], ["Added to your wealth", flow.toWealth], flow.costReserve ? `Upkeep and depreciation of ${this.money(flow.costReserve)} were not paid this month; they count in Costs.` : "");
+			], ["Added to your net worth", flow.toWealth], flow.costReserve ? `Upkeep and depreciation of ${this.money(flow.costReserve)} were not paid this month; they count in Real costs.` : "");
 		} else {
 			this.stepRow(list, "fixed", flow.costFixed, "", flow.repayment ? "without repayment" : "");
 			this.stepRow(list, "living", flow.costLiving, "+");
 			this.stepRow(list, "later", flow.costLater, "+");
 			this.stepRow(list, "reserve", flow.costReserve, "+", "set aside, not paid");
-			this.totalRow(list, "Costs", flow.costs, true);
+			this.totalRow(list, "Real costs", flow.costs, true);
 			this.bridge(el, "From costs to the bank", this.costBridge(flow), ["Leaves the bank", flow.income - flow.free]);
 		}
 		this.gaps(el, flow);
@@ -476,7 +489,7 @@ export class Overview {
 
 	private costBridge(flow: Flow): [string, number][] {
 		const used = flow.costReserve - flow.reserve + flow.spread;
-		const rows: [string, number][] = [["Costs", flow.costs]];
+		const rows: [string, number][] = [["Real costs", flow.costs]];
 		if (flow.costReserve) rows.push(["Upkeep and depreciation, not paid", -flow.costReserve]);
 		if (used) rows.push(["Paid for upkeep and purchases", used]);
 		if (flow.spread) rows.push(["Paid in another month than it is for", -flow.spread]);
@@ -542,7 +555,7 @@ export class Overview {
 		const { category, line: key } = this.nav;
 		const month = atLabel(flow.month, this.plugin.locale);
 		if (category === null) {
-			this.head(el, STEP_INFO[step].label, month);
+			this.head(el, STEP_INFO[step].label, `${this.money(groups.reduce((t, g) => t + g.cents, 0))} · ${month}`);
 			if (!groups.length) return this.nothing(el, `Nothing here in ${month}.`);
 			const grid = el.createDiv({ cls: "fm-blocks" });
 			for (const g of groups) this.block(grid, { label: g.category || "No category", value: this.money(g.cents), sub: [this.count(g.lines.length, "line")], run: () => this.to({ category: g.category }) });
@@ -658,14 +671,14 @@ export class Overview {
 	private countsIn(line: Line, effect: Effect): string {
 		switch (effect.step) {
 			case "income":
-				return "Cash flow";
+				return "In and out";
 			case "saving":
-				return "Cash flow and wealth; no cost";
+				return "In and out, and net worth; no cost";
 			case "reserve":
-				return "Costs; in cash flow once it is paid";
+				return "Real costs; in and out once it is paid";
 			default:
-				if (wearOf(line) && effect.cost === 0) return "Cash flow; the cost is in the amount set aside";
-				return effect.wealth ? "Cash flow; the interest in costs, the repayment in wealth" : "Cash flow and costs";
+				if (wearOf(line) && effect.cost === 0) return "In and out; the cost is in the amount set aside";
+				return effect.wealth ? "In and out; the interest in real costs, the repayment in net worth" : "In and out, and real costs";
 		}
 	}
 
@@ -709,7 +722,7 @@ export class Overview {
 			for (const line of [...lines].sort((a, b) => b.cents - a.cents)) this.lineRow(list, line, line.cents, false);
 			return;
 		}
-		const tools = this.head(el, "Wealth", when);
+		const tools = this.head(el, LENS_INFO.wealth.label, `What you own minus what you owe · ${when}`);
 		chip(tools, "Over time", "chart-line", () => this.openTab("balance", "dashboard"));
 		const totals = balanceTotals(now.lines);
 		const sum = el.createDiv({ cls: "fm-sum" });
@@ -735,6 +748,6 @@ export class Overview {
 				["Repayment of mortgage and loans", flow.repayment],
 				["Savings and investing", flow.saving],
 				["Left on the bank", flow.free],
-			], ["Added to your wealth", flow.toWealth]);
+			], ["Added to your net worth", flow.toWealth]);
 	}
 }

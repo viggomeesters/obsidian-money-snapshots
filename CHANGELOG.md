@@ -4,6 +4,32 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.13.0] - 2027-01-02
+
+The app reads as a cash book, after a second test round with simulated users, one of them a 78-year-old who only knows one on paper (#67).
+
+### Added
+
+- **Totals.** What goes out and what is left over, per month and per year: on the overview, above and below the lines of a month, in the comparison with the forecast and side by side. The year has a table with a row per month and its total, and the bank months have a total per year.
+- The net worth says how much it grew since the start of the year.
+- The year strip says what its two amounts are, and every month shows what is left after everything.
+
+### Changed
+
+- The overview starts with four blocks: *Comes in*, *Goes out*, *Left over* and *Net worth*. What used to be *Costs* there is now *Real costs*, a switch in the year and the month.
+- Plainer words: *As paid* (was *Cash flow*), *Spread out* (was *Costs*), *Extras* (was *Can wait*), *Left over* (was *Free after everything*), *Net worth* (was *Wealth*).
+- The *Months* tab starts with *As paid*. A view you chose before stays.
+- In the year strip both amounts of a closed month are those of the bank, with a check mark by its name.
+- The sum of a category leaves out what is set aside without being paid, so the categories add up to what goes out. On *Trends* those amounts stand in a row of their own, and the chart includes living.
+- Payments without a budget line are listed by name in the comparison with the forecast.
+- A click on a bank month shows it on the tab instead of opening its note, and the *Overview* tab always opens at its start.
+- On a phone every tab keeps its name, and the bank months show all three amounts.
+
+### Fixed
+
+- Going from *Actual* back to the forecast returns to the view you had.
+- A position that is paid off says so, instead of showing its old balance.
+
 ## [0.12.0] - 2027-01-01
 
 Findings of a first test round with simulated users who did not know the app (#65).
