@@ -522,3 +522,9 @@ test("what is coming up: short months, one-offs, yearly payments and lines that 
 	// A month without a forecast has nothing to tell.
 	assert.deepEqual(aheadOf([], "2027-01", 3, RULES), []);
 });
+
+test("what goes out is everything but income, and in minus out is what is left", () => {
+	const flow = flowOf(effectsOf([line("Salary", "Income", 300000), line("Rent", "Housing", 100000), line("Food", "Living", 50000), line("Fund", "Savings", 20000)], RULES));
+	assert.equal(flow.out, 170000);
+	assert.equal(flow.income - flow.out, flow.free);
+});

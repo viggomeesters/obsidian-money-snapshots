@@ -68,7 +68,7 @@ const { id, value } = await run(`(async () => {
 	app.workspace.leftSplit.collapse();
 	await app.plugins.plugins["money-snapshots"].openCockpit("budget");
 	const leaf = app.workspace.getLeavesOfType("money-snapshots-cockpit")[0];
-	await leaf.setViewState({ type: "money-snapshots-cockpit", active: true, state: { overview: true, nav: {}, kind: "budget", screen: "snapshots", selected: {}, extra: {}, bank: false, month: null, perspective: "costs" } });
+	await leaf.setViewState({ type: "money-snapshots-cockpit", active: true, state: { overview: true, nav: {}, kind: "budget", screen: "snapshots", selected: {}, extra: {}, bank: false, month: null, actual: false, perspective: "liquidity" } });
 	await new Promise((done) => setTimeout(done, 500));
 	document.querySelector(".fm-cockpit").scrollTop = 0;
 	return innerWidth + "x" + innerHeight;

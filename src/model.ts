@@ -1806,3 +1806,12 @@ export function formatDelta(cents: number, currency: string, locale?: string): s
 	if (cents === 0) return "";
 	return `${cents > 0 ? "+" : "−"}${formatMoney(Math.abs(cents), currency, locale)}`;
 }
+
+/** The snapshot a year is measured from: the last one on or before January 1st when it is at most three months old, else the first of that year. Null when that is the snapshot itself or nothing. */
+export function yearStart(snapshot: Snapshot, line: Snapshot[]): Snapshot | null {
+	if (!isDate(snapshot.at)) return null;
+	const year = Number(snapshot.at.slice(0, 4));
+	const dated = line.filter((s) => s.at && !s.partial && s.at < snapshot.at);
+	const before = dated.filter((s) => s.at <= `${year}-01-01` && s.at >= `${year - 1}-10-01`).pop();
+	return before ?? dated.find((s) => s.at > `${year}-01-01`) ?? null;
+}

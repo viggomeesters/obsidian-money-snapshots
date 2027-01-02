@@ -312,7 +312,7 @@ await shoot("side-by-side");
 // Taller, so the lines are in the picture too.
 const height = (px) => send("Emulation.setDeviceMetricsOverride", { width: 1180, height: px, deviceScaleFactor: 2, mobile: false });
 await height(1320);
-await show("budget", "snapshots", {}, { month: "2027-02", actual: false, perspective: "costs" });
+await show("budget", "snapshots", {}, { month: "2027-02", actual: false, perspective: "liquidity" });
 await shoot("budget-snapshot");
 
 // What the amount above the lines is made of, and the history behind a line.

@@ -57,6 +57,8 @@ export interface Flow {
 	saving: number;
 	afterFixed: number;
 	afterLiving: number;
+	/** Everything that leaves the bank. */
+	out: number;
 	/** What is left after everything that is paid: the change of the bank balance. */
 	free: number;
 	/** What the month costs, and its parts. */
@@ -92,6 +94,7 @@ export function flowOf(effects: Effect[]): Flow {
 		saving,
 		afterFixed,
 		afterLiving,
+		out: fixed + living + later + saving,
 		free,
 		costs: effects.reduce((t, e) => t + e.cost, 0),
 		costFixed: sum("fixed", "cost"),

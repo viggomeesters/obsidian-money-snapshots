@@ -59,7 +59,7 @@ These columns are optional. The plugin adds one to a note only when you fill it 
 | `Account` | `Rekening` | Budget: the bank account it goes through. Shown in the details of a line. |
 | `Every` | `Ritme`, `Frequentie` | Budget: `quarter` (`kwartaal`), `half-year` (`halfjaar`) or `year` (`jaar`) for a line that is not paid every month. The amount is then that of one payment. |
 | `Due` | `Betaald in` | Budget: the months it is paid in, such as `1, 4, 7, 10` or `April`. One month is enough; the others follow from `Every`. Without it every month pays its share. |
-| `Covers` | `Geldt voor` | Budget: the months a payment is for, when that is not the month it is paid in: `previous month` (`vorige maand`), `next month` (`volgende maand`), `previous quarter` (`vorig kwartaal`), `year` (`kalenderjaar`), or months of your own such as `2027-01` or `2027-01 to 2027-06`. With days, `2027-01-15 to 2027-02-28`, a month counts for the days it has. See [cash flow and costs](overview.md#cash-flow-costs-and-usual-month). |
+| `Covers` | `Geldt voor` | Budget: the months a payment is for, when that is not the month it is paid in: `previous month` (`vorige maand`), `next month` (`volgende maand`), `previous quarter` (`vorig kwartaal`), `year` (`kalenderjaar`), or months of your own such as `2027-01` or `2027-01 to 2027-06`. With days, `2027-01-15 to 2027-02-28`, a month counts for the days it has. See [as paid and spread out](overview.md#as-paid-spread-out-and-usual-month). |
 | `Leeway` | `Speelruimte` | Budget: what you can do about it. `fixed` (`ligt vast`), `cancellable` (`opzegbaar`), `target` (`richtbedrag`), `deferrable` (`uitstelbaar`) or `wealth` (`vermogen`). |
 | `Source` | `Bron`, `Herkomst` | Where the amount comes from. `[[Notes]]` and web addresses become links. |
 | `Checked` | `Gecontroleerd` | The day you last saw that it is right: `2026-12-31` or `31-12-2026`. |
@@ -86,9 +86,9 @@ Columns of your own are kept. A line without a readable amount counts as 0 and i
 - **Income**: lines in a category with the role *income*.
 - **Fixed costs**: lines in a category with the role *expense*, and in any category the settings do not name.
 - **Savings**: what you set aside before living.
-- A line's own labels go first: the leeway `target` moves a cost to living, `wealth` moves it to savings (a split payment with interest stays with the costs), `deferrable` sets it apart as something that can wait, and upkeep or depreciation that was not paid stays out. The properties of a note know four sums: `income`, `expenses` (the fixed costs plus what can wait), `savings`, and `free` (income minus those two, before living). They are those of the snapshot's first month, one-off lines included and lines that stopped or skip that month left out.
-- **Left after fixed costs**: income minus the fixed costs, the main amount of a month. Living, what can wait and savings are not taken off yet.
-- **Free after everything**: what is left after those as well.
+- A line's own labels go first: the leeway `target` moves a cost to living, `wealth` moves it to savings (a split payment with interest stays with the costs), `deferrable` sets it apart as an extra, and upkeep or depreciation that was not paid stays out. The properties of a note know four sums: `income`, `expenses` (the fixed costs plus the extras), `savings`, and `free` (income minus those two, before living). They are those of the snapshot's first month, one-off lines included and lines that stopped or skip that month left out.
+- **Left after fixed costs**: income minus the fixed costs, the main amount of a month. Living, extras and savings are not taken off yet.
+- **Left over**: what is left after those as well.
 - **Net worth**: assets minus debts.
 
 A budget snapshot counts until the next one starts. When the next one is more than a year later, it counts for a year and the chart shows a gap after that; your latest snapshot keeps counting until today.

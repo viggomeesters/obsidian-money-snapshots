@@ -78,7 +78,7 @@ What is left after fixed costs is worked out the same way as in the forecast. A 
 
 - The month: its three checks, inflow, spending and the other totals with the change since the month before, and the net per account.
 - *Inflow and spending*: a line per month.
-- *Months*: every bank month, newest first, with its checks. Incomplete months are marked. Click one to open its note.
+- *Months*: every bank month, newest first, with what came in, went out and was left over, its checks, and a total per year. Incomplete months are marked. Click one to see it at the top of the tab.
 
 ![Inflow and spending per month, and the list of months with an incomplete one marked](images/bank-months.png)
 

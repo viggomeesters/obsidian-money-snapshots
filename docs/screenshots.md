@@ -7,7 +7,7 @@ Every picture in the README comes from the running plugin in an empty test vault
 | File | Shows |
 | --- | --- |
 | `images/overview-start.png` | The start of the overview. |
-| `images/overview-year.png` | Cash flow in 2027, with a month that is short. |
+| `images/overview-year.png` | In and out in 2027, with a month that is short. |
 | `images/overview-month.png` | February 2027 in steps. |
 | `images/overview-costs.png` | March 2027 by its costs. |
 | `images/overview-line.png` | One line: the mortgage. |

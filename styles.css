@@ -1021,7 +1021,10 @@ textarea.fm-setting-area {
 	gap: var(--size-4-4);
 }
 
-.fm-blocks.is-start,
+.fm-blocks.is-start {
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .fm-blocks.is-months {
 	grid-template-columns: repeat(3, minmax(0, 1fr));
 }
@@ -1228,7 +1231,8 @@ textarea.fm-setting-area {
 
 .fm-sum {
 	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-auto-columns: minmax(0, 1fr);
+	grid-auto-flow: column;
 	border: 1.5px solid var(--background-modifier-border);
 	border-radius: var(--radius-l);
 	background: var(--background-secondary);
@@ -1436,9 +1440,15 @@ textarea.fm-setting-area {
 	font-style: italic;
 }
 
+@container fm-overview (max-width: 860px) {
+	.fm-blocks.is-start {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
 @container fm-overview (max-width: 620px) {
 	.fm-blocks.is-start {
-		grid-template-columns: minmax(0, 1fr);
+		gap: var(--size-4-2);
 	}
 
 	.fm-blocks.is-start .fm-block {
@@ -1463,6 +1473,15 @@ textarea.fm-setting-area {
 
 	.fm-blocks.is-months .fm-block-sub {
 		font-size: var(--font-ui-smaller);
+	}
+
+	.fm-sum.is-four {
+		grid-auto-flow: row;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.fm-sum.is-four .fm-sum-item:nth-child(odd) {
+		border-left: 0;
 	}
 
 	.fm-sum-item {
@@ -1684,22 +1703,6 @@ textarea.fm-setting-area {
 	opacity: 0.6;
 }
 
-.fm-month-actual {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--size-2-1);
-	color: var(--text-muted);
-	font-size: var(--font-ui-smaller);
-	font-variant-numeric: tabular-nums;
-	letter-spacing: -0.03em;
-}
-
-.fm-month-once {
-	display: inline-flex;
-	color: var(--color-orange);
-	--icon-size: 12px;
-}
-
 .fm-card-note {
 	color: var(--color-orange);
 	font-size: var(--font-ui-small);
@@ -1711,6 +1714,8 @@ textarea.fm-setting-area {
 
 .fm-month-check {
 	display: inline-flex;
+	align-items: center;
+	gap: var(--size-2-1);
 	--icon-size: 13px;
 }
 
@@ -2126,6 +2131,7 @@ textarea.fm-setting-area {
 
 	.fm-budget-actual .fm-narrow {
 		display: block;
+		white-space: normal;
 		font-weight: var(--font-normal);
 	}
 
@@ -2177,7 +2183,7 @@ textarea.fm-setting-area {
 	font-weight: var(--font-normal);
 }
 
-.fm-month-short {
+.fm-month-end {
 	font-size: var(--font-ui-smaller);
 	line-height: 1.2;
 	text-align: left;
@@ -2225,4 +2231,113 @@ textarea.fm-setting-area {
 	z-index: 1;
 	padding-block: var(--size-4-3);
 	background: var(--modal-background, var(--background-primary));
+}
+
+.fm-month-end:not(.fm-negative) {
+	color: var(--text-muted);
+}
+
+.fm-year-wrap {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+}
+
+.fm-year-key {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 var(--size-4-1);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.fm-year-key .fm-month-check {
+	margin-left: var(--size-4-2);
+}
+
+.fm-year-main {
+	color: var(--text-normal);
+	font-weight: var(--font-semibold);
+}
+
+/* The month as a cash book: in, out and left large, the parts below them small */
+.fm-cards.is-main .fm-card-value {
+	font-size: var(--font-ui-large);
+}
+
+.fm-cards.is-parts .fm-card-value {
+	font-size: var(--font-ui-medium);
+}
+
+.fm-receipt-row.is-sub {
+	color: var(--text-muted);
+	border-top: var(--border-width) solid var(--background-modifier-border);
+}
+
+/* On a phone every tab keeps its name, under its icon */
+@container fm-cockpit (max-width: 620px) {
+	.fm-header .fm-tabs {
+		flex: 1 1 100%;
+		flex-wrap: nowrap;
+		align-items: stretch;
+	}
+
+	.fm-header .fm-tabs button.fm-tab {
+		flex: 1 1 0;
+		flex-direction: column;
+		justify-content: flex-start;
+		gap: var(--size-2-1);
+		min-width: 0;
+		padding: var(--size-4-1);
+		font-size: var(--font-ui-smaller);
+		line-height: 1.15;
+		text-align: center;
+		white-space: normal;
+	}
+
+	.fm-header .fm-tabs .fm-tab:not(.is-active) > span:not(.fm-tab-icon) {
+		display: inline;
+	}
+}
+
+/* The closing sum has no column of changes, so the names keep the room. */
+.fm-closing .fm-receipt-row {
+	grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+/* On a phone the three amounts of a bank month fit; what a check found stands above for the month you tap. */
+@container fm-cockpit (max-width: 560px) {
+	.fm-cards.is-main > :last-child {
+		grid-column: 1 / -1;
+	}
+
+	.fm-bank-months :is(th, td) {
+		padding-inline: var(--size-4-1);
+		font-size: var(--font-ui-smaller);
+	}
+
+	.fm-bank-months tbody th {
+		white-space: normal;
+	}
+
+	.fm-bank-months :is(th, td):last-child {
+		display: none;
+	}
+
+	.fm-group-head .fm-group-name {
+		flex-wrap: wrap;
+		gap: 0 var(--size-4-2);
+	}
+}
+
+/* The cash book of a year: a row per month and the total below it */
+.fm-overview .fm-cash-year {
+	margin-top: var(--size-4-4);
+}
+
+@container fm-overview (max-width: 560px) {
+	.fm-cash-year :is(th, td) {
+		padding-inline: var(--size-4-1);
+		font-size: var(--font-ui-smaller);
+	}
 }
