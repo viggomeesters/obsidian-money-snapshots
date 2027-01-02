@@ -140,8 +140,8 @@ export default class MoneySnapshots extends Plugin {
 		return formatMoney(cents, this.settings.currency, this.locale, whole);
 	}
 
-	delta(cents: number): string {
-		return formatDelta(cents, this.settings.currency, this.locale);
+	delta(cents: number, whole = false): string {
+		return formatDelta(cents, this.settings.currency, this.locale, whole);
 	}
 
 	// --- Reading ---

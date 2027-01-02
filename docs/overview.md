@@ -17,6 +17,7 @@ Below the months is a dashboard:
 - **Where the money goes**: the same spending added up over the year, the largest category first.
 - **Coming up**: what stands out in the next six months. A month that is short after fixed costs, one-offs, payments once or twice a year, and lines that stop with what that changes per month.
 - **Net worth**: how it moved over your snapshots of assets and debts.
+- **Savings, expected and real**: per month what your savings start with, what the forecast adds (what is left over, and what it puts in the savings), the balance that gives, and the real balance with the difference. A month goes on from the real balance of the month before; without one, from the expected one (a grey start), so the table also looks ahead. The savings accounts are the accounts a [bank month](bank-months.md) names with a `key`, those of the last bank month up to then; without one the table stays away, and with more than one a balance counts once all are noted. A line that puts money in the savings needs the key of that account; with another key it counts as money that went elsewhere, such as a fund. A negative line takes money out, whatever its key, unless that key is another position. What is left is taken to go to the savings, so money that stays on a current account shows up as a difference.
 
 Every screen with something to show has the same top: the title and what it is about at the left, and what you can choose and do there at the right.
 

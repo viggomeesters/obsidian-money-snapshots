@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.15.0] - 2027-01-02
+
+### Added
+
+- **Savings, expected and real.** The overview puts what your savings should hold next to what they really hold, per month of the year: the start, what the forecast adds, the balance that gives and the real one with the difference. A month goes on from the real balance, or from the expected one as long as there is none, so the table also looks ahead (#73).
+
 ## [0.14.0] - 2027-01-02
 
 ### Added
