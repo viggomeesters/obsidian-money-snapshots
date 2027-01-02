@@ -77,8 +77,8 @@ test("a bank month is read from its properties and the one table with the bank h
 	assert.equal(month.netChange, null);
 	assert.deepEqual(month.checks, { classified: true, balanced: true, netWorth: false });
 	assert.deepEqual(month.accounts, [
-		{ account: "…1234", cents: 103248 },
-		{ account: "…5678", cents: 5777 },
+		{ account: "…1234", cents: 103248, key: "" },
+		{ account: "…5678", cents: 5777, key: "" },
 	]);
 	assert.equal(month.lines.length, 6);
 	assert.deepEqual(month.lines[3], { label: "Groceries", category: "Living", cents: 64025, note: "", key: "" });

@@ -2343,3 +2343,25 @@ textarea.fm-setting-area {
 		font-size: var(--font-ui-smaller);
 	}
 }
+
+/* Does a month add up: the start and the sum give way first on a narrow pane. */
+.fm-adds-up tbody th .fm-muted,
+.fm-adds-up td .fm-muted {
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-normal);
+}
+
+@container fm-cockpit (max-width: 620px) {
+	.fm-adds-up .fm-wide {
+		display: none;
+	}
+
+	.fm-adds-up :is(th, td) {
+		padding-inline: var(--size-4-1);
+		font-size: var(--font-ui-smaller);
+	}
+
+	.fm-adds-up :is(th, .fm-muted) {
+		white-space: normal;
+	}
+}

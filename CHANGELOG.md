@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.14.0] - 2027-01-02
+
+### Added
+
+- **Does the month add up?** A closed month lays the forecast, the bank and your balances side by side: the balance at the start plus what the bank did has to be the balance at the end. Savings and loans have to fit to the cent; what is left at an investment is its change in value. It stands on the *Bank* tab, with the *Actual* of a month and on the assets and debts dashboard (#71).
+- A bank note can say which position an account is (`key`) and what the bank did to other positions (`positions`).
+
+### Changed
+
+- For such a bank note the check on net worth is worked out from the balances you noted, instead of taken from the note.
+
 ## [0.13.1] - 2027-01-02
 
 ### Fixed

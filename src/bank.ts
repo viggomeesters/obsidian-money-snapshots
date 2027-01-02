@@ -42,6 +42,17 @@ export interface BankLine {
 export interface BankAccount {
 	account: string;
 	cents: number;
+	/** The key of the position in your assets and debts that this account is; empty when it is none. */
+	key: string;
+}
+
+/** What the bank did to the balance of a position that is not one of its own accounts, such as a mortgage or a fund. */
+export interface BankPosition {
+	key: string;
+	/** The change of the balance; a repayment makes a debt smaller, so it is negative. */
+	cents: number;
+	/** False when its value also changes by itself, as that of an investment. */
+	exact: boolean;
 }
 
 export interface BankChecks {
@@ -68,6 +79,7 @@ export interface BankMonth {
 	interest: number | null;
 	checks: BankChecks;
 	accounts: BankAccount[];
+	positions: BankPosition[];
 	lines: BankLine[];
 	/** False when the note has no table with the bank header. */
 	found: boolean;
@@ -121,7 +133,20 @@ export function toBankMonth(path: string, fm: Frontmatter, content: string): Ban
 				problems.push(`An account in "accounts" has no name or no readable net amount.`);
 				continue;
 			}
-			accounts.push({ account, cents: net });
+			accounts.push({ account, cents: net, key: slug(text(entry.key)) });
+		}
+	const positions: BankPosition[] = [];
+	if (Array.isArray(fm.positions))
+		for (const item of fm.positions) {
+			if (typeof item !== "object" || item === null) continue;
+			const entry = item as Record<string, unknown>;
+			const key = slug(text(entry.key));
+			const change = cents(entry.change);
+			if (!key || change === null) {
+				problems.push(`A position in "positions" has no key or no readable change.`);
+				continue;
+			}
+			positions.push({ key, cents: change, exact: parseCheck(entry.exact) !== false });
 		}
 	const rows = exactTable(content, BANK_HEADERS);
 	const lines: BankLine[] = [];
@@ -146,6 +171,7 @@ export function toBankMonth(path: string, fm: Frontmatter, content: string): Ban
 		interest: amount("interest"),
 		checks: { classified: parseCheck(fm.check_classified), balanced: parseCheck(fm.check_balanced), netWorth: parseCheck(fm.check_net_worth) },
 		accounts,
+		positions,
 		lines,
 		found: rows !== null,
 		problems,
