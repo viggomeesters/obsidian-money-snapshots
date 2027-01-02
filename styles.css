@@ -2359,6 +2359,9 @@ textarea.fm-setting-area {
 	.fm-adds-up :is(th, td) {
 		padding-inline: var(--size-4-1);
 		font-size: var(--font-ui-smaller);
+	}
+
+	.fm-adds-up :is(th, .fm-muted) {
 		white-space: normal;
 	}
 }

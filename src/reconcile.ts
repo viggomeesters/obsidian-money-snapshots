@@ -63,8 +63,9 @@ export function canCheck(bank: BankMonth): boolean {
 /**
  * The balances that tell how `month` ended, by key: from the actual snapshots
  * and balance notes of its last day up to the 5th after it. In a snapshot with
- * check dates only a line that was checked since the 5th of the month itself
- * counts, so a balance that was carried over or calculated never does.
+ * a column for check dates only a line that was checked in those days counts,
+ * so a balance that was carried over or calculated never does. A debt may be
+ * checked from the 6th of the month itself: it is paid once, early on.
  */
 export function readingsAt(month: string, snapshots: Snapshot[], series: BalanceSeries[] = []): Map<string, Reading> {
 	const grace = String(GRACE_DAYS).padStart(2, "0");
@@ -78,10 +79,9 @@ export function readingsAt(month: string, snapshots: Snapshot[], series: Balance
 	for (const one of series) for (const point of one.points) if (near(point.date)) add(one.key, point.cents, point.date);
 	for (const snapshot of snapshots) {
 		if (snapshot.kind !== "balance" || snapshot.status !== "actual" || !near(snapshot.at)) continue;
-		const dated = snapshot.lines.some((l) => l.checked);
 		for (const line of snapshot.lines) {
-			const seen = dated ? (line.checked ?? "") : snapshot.at;
-			if (seen > `${month}-${grace}` && seen <= until) add(line.key, line.cents, seen);
+			const seen = snapshot.dated ? (line.checked ?? "") : snapshot.at;
+			if (line.type === "debt" ? seen > `${month}-${grace}` && seen <= until : near(seen)) add(line.key, line.cents, seen);
 		}
 	}
 	return found;

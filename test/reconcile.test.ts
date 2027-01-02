@@ -44,9 +44,16 @@ test("a balance that was carried over or calculated is no balance", () => {
 	assert.equal(row(check, "savings")?.outcome, "open");
 	assert.equal(row(check, "mortgage")?.outcome, "open");
 	assert.equal(check?.total?.moved, 5000);
-	assert.equal(readingsAt("2027-01", [balances("2027-02-01", "1 | ", "1 | ", "1 | ")]).size, 3, "without any check date the snapshot's own date counts");
-	assert.equal(readingsAt("2027-01", [balances("2027-02-06", "1 | ", "1 | ", "1 | ")]).size, 0);
-	assert.equal(readingsAt("2027-01", [balances("2027-02-01", "1 | ", "1 | ", "1 | ", { status: "projection" })]).size, 0);
+	assert.equal(readingsAt("2027-01", [balances("2027-02-01", "1 | ", "1 | ", "1 | ")]).size, 0, "an empty column says nobody saw them");
+	assert.deepEqual([...readingsAt("2027-01", [balances("2027-02-01", "1 | 2027-01-20", "1 | 2027-01-20", "1 | 2027-01-31")]).keys()], ["mortgage", "fund"], "halfway the month only a debt still tells how it ended");
+	const plain = (date: string, status: string) => {
+		const s = toSnapshot("Plain.md", { finance: "balance", date, status }, "# Plain\n\n| Position | Type | Amount |\n| --- | --- | ---: |\n| Savings | asset | 1 |\n");
+		assert.ok(s);
+		return readingsAt("2027-01", [s]).size;
+	};
+	assert.equal(plain("2027-02-01", "actual"), 1, "without the column the snapshot's own date counts");
+	assert.equal(plain("2027-02-06", "actual"), 0);
+	assert.equal(plain("2027-02-01", "projection"), 0);
 });
 
 test("a month without balances is bridged, but only over bank months that are there", () => {

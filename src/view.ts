@@ -1392,13 +1392,14 @@ export class Cockpit {
 		const day = (date: string) => atLabel(date, this.plugin.locale);
 		const section = this.section(body, `Does ${atLabel(check.month, this.plugin.locale)} add up?`);
 		const of = (outcome: CheckRow["outcome"]) => check.rows.filter((r) => r.outcome === outcome);
-		const names = (rows: CheckRow[]) => rows.map((r) => r.label).join(", ");
+		const names = (rows: CheckRow[]) => rows.map((r) => r.label).join(", ").replace(/, ([^,]*)$/, " and $1");
 
 		const el = section.createDiv({ cls: "fm-verdict" });
 		const off = of("off");
 		const exact = of("match");
 		if (off.length) el.createSpan({ cls: "fm-negative", text: `Not yet: ${off.map((r) => `${r.label} is ${this.plugin.delta(r.difference ?? 0)} off`).join(", ")}.` });
 		else if (exact.length) el.createSpan({ text: `Yes: the bank explains every cent of ${names(exact)}.` });
+		else if (check.total) el.createSpan({ text: "No account or loan could be checked yet." });
 		else if (check.rows.some((r) => r.end)) el.createSpan({ text: "Not known: no balances from the start of the month." });
 		else el.createSpan({ text: `Not known: no balances of ${day(`${shiftMonth(check.month, 1)}-01`)} yet.` });
 		const value = of("value").reduce((t, r) => t + (r.type === "debt" ? -1 : 1) * (r.difference ?? 0), 0);

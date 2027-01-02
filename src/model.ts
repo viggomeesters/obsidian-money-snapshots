@@ -84,6 +84,8 @@ export interface Snapshot {
 	/** Incomplete: it misses lines that belong to the whole picture, so it feeds the trend per line but not the totals over time. */
 	partial: boolean;
 	lines: Line[];
+	/** The table has a column for the day a line was checked, so a line without one was not. */
+	dated?: boolean;
 	/** What could not be read, in words for the reader. */
 	problems: string[];
 }
@@ -608,6 +610,8 @@ export interface ParsedTable {
 	problems: string[];
 	/** False when the note has no table of lines yet. */
 	found: boolean;
+	/** The table has a column for the day a line was checked. */
+	dated: boolean;
 }
 
 interface ReadTable extends ParsedTable {
@@ -618,7 +622,7 @@ interface ReadTable extends ParsedTable {
 
 function readTable(text: string[], kind?: Kind): ReadTable {
 	const table = findTable(text);
-	if (!table) return { lines: [], problems: [], found: false, table: null, entries: [] };
+	if (!table) return { lines: [], problems: [], found: false, dated: false, table: null, entries: [] };
 	const lines: Line[] = [];
 	const entries: (Line | null)[] = [];
 	const problems: string[] = [];
@@ -689,7 +693,7 @@ function readTable(text: string[], kind?: Kind): ReadTable {
 		lines.push(line);
 		entries.push(line);
 	}
-	return { lines, problems, found: true, table, entries };
+	return { lines, problems, found: true, dated: table.fields.includes("checked"), table, entries };
 }
 
 /**
@@ -698,8 +702,8 @@ function readTable(text: string[], kind?: Kind): ReadTable {
  * `kind` a balance also reports a type it does not know.
  */
 export function parseLines(content: string, kind?: Kind): ParsedTable {
-	const { lines, problems, found } = readTable(content.split(/\r?\n/), kind);
-	return { lines, problems, found };
+	const { lines, problems, found, dated } = readTable(content.split(/\r?\n/), kind);
+	return { lines, problems, found, dated };
 }
 
 const escapeCell = (text: string) => cleanCell(text).replace(/\|/g, "\\|");
@@ -1027,6 +1031,7 @@ export function toSnapshot(path: string, fm: Frontmatter, content: string): Snap
 		status: parseStatus(fm.status),
 		partial: isTrue(fm.partial),
 		lines: parsed.lines,
+		dated: parsed.dated,
 		problems,
 	};
 }

@@ -85,6 +85,8 @@ What is left after fixed costs is worked out the same way as in the forecast. A 
 
 ## Does the month add up?
 
+![November checked: the forecast, the bank and the balances as three amounts, and per position the start, what the bank did, what it should be and what it is](images/adds-up.png)
+
 Forecast, bank and balances tell about the same month. Once a bank note says which positions it followed (`key` and `positions`), a complete month is checked per position:
 
 > balance at the start + what the bank did = balance at the end
@@ -95,7 +97,7 @@ Forecast, bank and balances tell about the same month. Once a bank note says whi
 
 Above the table stands what the month added to your net worth by the forecast, by the bank and by the balances. The last one covers only the positions with a balance at both ends.
 
-The balances come from your [snapshots of assets and debts](snapshot-notes.md) (also an incomplete one) and your balance notes: those dated from the last day of a month up to the 5th after it tell how that month ended. When a snapshot has dates under `Checked`, a line only counts when it was checked since the 5th of the month itself, so a balance you carried over from an earlier snapshot is never taken for a new one. Note them on the 1st: what moves between the turn of the month and a later day is not taken into account. A missing balance is not guessed. When you skip a month, the next one is checked from the last balances you did note, as long as the bank months in between are there.
+The balances come from your [snapshots of assets and debts](snapshot-notes.md) (also an incomplete one) and your balance notes: those dated from the last day of a month up to the 5th after it tell how that month ended. When a snapshot has the column `Checked`, a line only counts when it was checked in those days, so a balance you carried over from an earlier snapshot is never taken for a new one. A debt may be checked from the 6th of the month itself, because it is usually paid once, early in the month. Note them on the 1st: what moves between the turn of the month and a later day is not taken into account. A missing balance is not guessed. When you skip a month, the next one is checked from the last balances you did note, as long as the bank months in between are there.
 
 It stands on the *Bank* tab, below the *Actual* of a month, and for the last closed month on the assets and debts dashboard.
 

@@ -21,6 +21,7 @@ Every picture in the README comes from the running plugin in an empty test vault
 | `images/estimate.png` | The estimate of net worth per month. |
 | `images/bank-dashboard.png` | The bank tab for an incomplete month. |
 | `images/bank-months.png` | Inflow and spending per month and the list of months. |
+| `images/adds-up.png` | November next to the balances of 1 November and 1 December. |
 | `images/budget-actual.png` | The actuals of November next to the forecast, with Utilities opened. |
 | `images/hero.png` | The hero at the top of the README, made from `images/hero.html`. |
 | `../assets/social-preview.png` | The same picture, for the repository's social preview. |
