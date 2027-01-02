@@ -62,7 +62,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // --- The invented household ---
 
-const TOTAL = 12;
+const TOTAL = 14;
 const made = await run(async (folder, vault, total) => {
 	const app = window.app;
 	if (app.vault.getName() !== vault) return { error: `The open vault is "${app.vault.getName()}", not "${vault}".` };
@@ -185,6 +185,7 @@ const made = await run(async (folder, vault, total) => {
 		["2026-12", base, 0.62, false],
 	];
 	const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+	let saved = 0;
 	for (const [index, [period, budget, living, complete]] of months.entries()) {
 		const wobble = (n) => Math.round(n * (1 + (((index * 7 + n) % 9) - 4) / 100) * 100) / 100;
 		const rows = [];
@@ -209,11 +210,17 @@ const made = await run(async (folder, vault, total) => {
 		const title = `Bank ${MONTH_NAMES[Number(m) - 1]} ${year}`;
 		const table = rows.map((r) => `| ${r[0]} | ${r[1]} | ${r[2].toFixed(2)} | ${r[3]} | ${r[4]} |`).join("\n");
 		const failed = index === 4;
+		const kept = Math.round((net - Math.round(net * 0.7 * 100) / 100) * 100) / 100;
+		if (index === 4) saved = kept;
 		await app.vault.create(
 			`${folder}/${title}.md`,
-			`---\nfinance: bank\nperiod: ${period}\ncomplete: ${complete}\ninflow: ${inflow}\nspent: ${spent}\nnet_change: ${net}\nnet_worth_change: ${Math.round((net + paid + 120) * 100) / 100}\npaid_into_positions: ${paid}\ninterest: ${(3.1 + index * 0.4).toFixed(2)}\ncheck_classified: ${failed ? "nee" : "ja"}\ncheck_balanced: ja\ncheck_net_worth: ja\naccounts:\n  - account: "…4821"\n    net: ${Math.round(net * 0.7 * 100) / 100}\n  - account: "…0917"\n    net: ${Math.round((net - Math.round(net * 0.7 * 100) / 100) * 100) / 100}\n---\n\n# ${title}\n\n## Checks\n\n| Check | Result |\n| --- | --- |\n| Classified | ${failed ? "nee" : "ja"} |\n\n## Lines\n\n| Line | Category | Amount | Note | Key |\n| --- | --- | ---: | --- | --- |\n${table}\n`,
+			`---\nfinance: bank\nperiod: ${period}\ncomplete: ${complete}\ninflow: ${inflow}\nspent: ${spent}\nnet_change: ${net}\nnet_worth_change: ${Math.round((net + paid + 120) * 100) / 100}\npaid_into_positions: ${paid}\ninterest: ${(3.1 + index * 0.4).toFixed(2)}\ncheck_classified: ${failed ? "nee" : "ja"}\ncheck_balanced: ja\ncheck_net_worth: ja\naccounts:\n  - account: "…4821"\n    net: ${Math.round(net * 0.7 * 100) / 100}\n  - account: "…0917"\n    net: ${kept}\n    key: savings-account\npositions:\n  - {key: mortgage, change: -437, exact: true}\n  - {key: index-fund, change: 300, exact: false}\n---\n\n# ${title}\n\n## Checks\n\n| Check | Result |\n| --- | --- |\n| Classified | ${failed ? "nee" : "ja"} |\n\n## Lines\n\n| Line | Category | Amount | Note | Key |\n| --- | --- | ---: | --- | --- |\n${table}\n`,
 		);
 	}
+	// The balances around November, so that month can be checked against the bank.
+	const seen = (day, savings, fund) => [B("Savings account", "asset", "Savings", "Both", savings), B("Index fund", "asset", "Investments", "Both", fund)].map((l) => ({ ...l, checked: day }));
+	await create("balance", "Balances of 1 November", "2026-11-01", "actual", seen("2026-11-01", 12400, 17850), true);
+	await create("balance", "Balances of 1 December", "2026-12-01", "actual", seen("2026-12-01", Math.round((12400 + saved) * 100) / 100, 18236.4), true);
 	return { made: count };
 }, FOLDER, vault, TOTAL);
 if (made.error) {

@@ -17,6 +17,7 @@ import {
 	effectiveBudget,
 	isMonth,
 	KIND_INFO,
+	lastDay,
 	lineTitle,
 	shortName,
 	hasStopped,
@@ -50,8 +51,9 @@ import {
 	yearStart,
 } from "./model.ts";
 import { budgetActual, checksPass, leftIn, overForecast, resultFrom, resultOf, type BankMonth, type BudgetActual, type CategoryRow } from "./bank.ts";
-import { effectsOf, flowOf, hasMore, oneOffsOf, type Effect, type Flow } from "./flows.ts";
+import { effectsOf, flowOf, hasMore, monthFlow, oneOffsOf, type Effect, type Flow } from "./flows.ts";
 import { bankOf, resultIn, yearBar, yearsShown } from "./year.ts";
+import { canCheck, checkMonth, type CheckRow, type MonthCheck } from "./reconcile.ts";
 import { capital, chip, iconButton, screenHead, stepper, switcher, type Choice } from "./head.ts";
 import { homesOf, inOrder, rowsInOrder } from "./order.ts";
 import { HistoryModal } from "./history-modal.ts";
@@ -605,7 +607,7 @@ export class Cockpit {
 		const head = body.createDiv({ cls: "fm-section" });
 		const checks = head.createDiv({ cls: "fm-checks", attr: { role: "list", "aria-label": "Checks" } });
 		for (const check of CHECKS) {
-			const value = month.checks[check.field];
+			const value = this.checksOf(month)[check.field];
 			const item = checks.createDiv({ cls: ["fm-check", value === true ? "is-good" : value === false ? "is-bad" : ""], attr: { role: "listitem" } });
 			setIcon(item.createSpan({ cls: "fm-check-icon", attr: { "aria-hidden": "true" } }), value === true ? "circle-check" : value === false ? "circle-x" : "circle-help");
 			item.createSpan({ text: value === true ? check.pass : value === false ? check.fail : check.unknown });
@@ -652,6 +654,7 @@ export class Cockpit {
 			}
 		}
 
+		this.addsUp(body, month);
 		this.bankTrend(body, months);
 		this.monthList(body, months, month);
 	}
@@ -721,8 +724,9 @@ export class Cockpit {
 			tr.createEl("td", { cls: "fm-num", text: money(month.inflow) });
 			tr.createEl("td", { cls: "fm-num", text: money(month.spent) });
 			tr.createEl("td", { cls: "fm-num", text: money(leftIn(month)) });
-			const pass = checksPass(month.checks);
-			const failed = CHECKS.filter((c) => month.checks[c.field] === false).map((c) => c.fail);
+			const told = this.checksOf(month);
+			const pass = checksPass(told);
+			const failed = CHECKS.filter((c) => told[c.field] === false).map((c) => c.fail);
 			const td = tr.createEl("td");
 			const mark = td.createSpan({ cls: ["fm-check-mark", pass ? "is-good" : failed.length ? "is-bad" : ""] });
 			setIcon(mark, pass ? "circle-check" : failed.length ? "circle-x" : "circle-help");
@@ -850,6 +854,9 @@ export class Cockpit {
 		this.card(cards, "Net worth", totals.net, old ? totals.net - old.net : null, "up", [before ? `vs ${before.name}` : "", this.overYear(now, snapshots)].filter(Boolean).join(" · "));
 		this.card(cards, "Assets", totals.assets, old ? totals.assets - old.assets : null, "up");
 		this.card(cards, "Debts", totals.debts, old ? totals.debts - old.debts : null, "down");
+
+		const closed = this.plugin.bankMonths().filter(canCheck).pop();
+		if (closed) this.addsUp(body, closed);
 
 		const dated = snapshots.filter((s) => s.at);
 		if (dated.length > 1) {
@@ -1340,7 +1347,7 @@ export class Cockpit {
 		chip(actions, "Accounts and checks", "arrow-left-right", () => this.set({ overview: false, bank: true, bankMonth: bank.path }));
 		iconButton(actions, "Open note", "file-text", () => void this.plugin.openNote(bank.path));
 		this.problems(panel, bank.problems);
-		this.problems(panel, CHECKS.filter((c) => bank.checks[c.field] === false).map((c) => `The bank note says: ${c.fail.charAt(0).toLowerCase()}${c.fail.slice(1)}.`));
+		this.problems(panel, CHECKS.filter((c) => c.field !== "netWorth" || !canCheck(bank)).filter((c) => bank.checks[c.field] === false).map((c) => `The bank note says: ${c.fail.charAt(0).toLowerCase()}${c.fail.slice(1)}.`));
 		const compared = budgetActual(bank, snapshots, this.plugin.settings.categories);
 		const result = resultOf(bank, compared, this.plugin.settings.categories);
 		if (bank.complete) this.verdict(panel, compared);
@@ -1362,6 +1369,87 @@ export class Cockpit {
 		}
 		if (bank.lines.length) this.budgetActual(panel, compared);
 		else panel.createDiv({ cls: "fm-muted", text: "This bank month has totals only, so there is nothing to show per category." });
+		this.addsUp(body, bank);
+	}
+
+	// --- Does it add up ---
+
+	private checkOf(bank: BankMonth): MonthCheck | null {
+		return checkMonth(bank, this.plugin.bankMonths(), this.plugin.snapshots("balance"), this.plugin.series());
+	}
+
+	/** The checks of the bank note; whether net worth agrees is worked out here when the note says what the bank did to each position. */
+	private checksOf(bank: BankMonth): BankMonth["checks"] {
+		const check = this.checkOf(bank);
+		return check ? { ...bank.checks, netWorth: check.passes } : bank.checks;
+	}
+
+	/** A closed month from three sides: what the forecast, the bank and the balances say, and per position whether the bank explains its balance. */
+	private addsUp(body: HTMLElement, bank: BankMonth): void {
+		const check = this.checkOf(bank);
+		if (!check) return;
+		const money = (cents: number) => this.plugin.money(cents);
+		const day = (date: string) => atLabel(date, this.plugin.locale);
+		const section = this.section(body, `Does ${atLabel(check.month, this.plugin.locale)} add up?`);
+		const of = (outcome: CheckRow["outcome"]) => check.rows.filter((r) => r.outcome === outcome);
+		const names = (rows: CheckRow[]) => rows.map((r) => r.label).join(", ");
+
+		const el = section.createDiv({ cls: "fm-verdict" });
+		const off = of("off");
+		const exact = of("match");
+		if (off.length) el.createSpan({ cls: "fm-negative", text: `Not yet: ${off.map((r) => `${r.label} is ${this.plugin.delta(r.difference ?? 0)} off`).join(", ")}.` });
+		else if (exact.length) el.createSpan({ text: `Yes: the bank explains every cent of ${names(exact)}.` });
+		else if (check.rows.some((r) => r.end)) el.createSpan({ text: "Not known: no balances from the start of the month." });
+		else el.createSpan({ text: `Not known: no balances of ${day(`${shiftMonth(check.month, 1)}-01`)} yet.` });
+		const value = of("value").reduce((t, r) => t + (r.type === "debt" ? -1 : 1) * (r.difference ?? 0), 0);
+		if (value) el.createSpan({ cls: "fm-muted", text: `Change in value: ${this.plugin.delta(value)}` });
+
+		const cards = section.createDiv({ cls: "fm-cards" });
+		const planned = monthFlow(this.plugin.snapshots("budget"), check.month, this.plugin.settings.categories)?.toWealth ?? null;
+		const added = bank.netWorthChange;
+		if (planned !== null) this.card(cards, "Added by the forecast", planned, null, "up");
+		if (added !== null) this.card(cards, "Added by the bank", added, planned === null ? null : added - planned, "up", planned === null ? undefined : "vs the forecast");
+		if (check.total) this.card(cards, "Added by the balances", check.total.end - check.total.start, null, "up", `the bank explains ${money(check.total.moved)} of it`);
+
+		const table = section.createDiv({ cls: "fm-table-wrap" }).createEl("table", { cls: "fm-table fm-adds-up" });
+		const head = table.createEl("thead").createEl("tr");
+		head.createEl("th", { text: "" });
+		for (const text of ["Start", "By the bank", "Should be", "Is", "Difference"]) head.createEl("th", { cls: ["fm-num", text === "Start" || text === "Should be" ? "fm-wide" : ""], text });
+		const tbody = table.createEl("tbody");
+		const cells = (tr: HTMLElement, values: (string | null)[]) => {
+			for (const [index, text] of values.entries()) tr.createEl("td", { cls: ["fm-num", index === 0 || index === 2 ? "fm-wide" : ""], text: text ?? "–" });
+			return tr.createEl("td", { cls: "fm-num" });
+		};
+		// The turn of the month is what is expected; a balance of any other day is worth knowing.
+		const odd = (date: string, month: string) => date !== `${month}-01` && date !== lastDay(shiftMonth(month, -1));
+		for (const row of check.rows) {
+			const tr = tbody.createEl("tr");
+			const th = tr.createEl("th", { attr: { scope: "row" } });
+			th.createSpan({ text: row.label });
+			const about = [row.start && odd(row.start.date, check.month) ? `from ${day(row.start.date)}` : "", row.end && odd(row.end.date, shiftMonth(check.month, 1)) ? `read on ${day(row.end.date)}` : ""].filter(Boolean).join(", ");
+			if (about) th.createDiv({ cls: "fm-muted", text: about });
+			const last = cells(tr, [row.start ? money(row.start.cents) : null, row.moved === null ? null : row.moved ? this.plugin.delta(row.moved) : money(0), row.expected === null ? null : money(row.expected), row.end ? money(row.end.cents) : null]);
+			if (row.difference === null) last.createSpan({ cls: "fm-muted", text: "No balance" });
+			else if (row.outcome === "match") {
+				const mark = last.createSpan({ cls: "fm-check-mark is-good" });
+				setIcon(mark, "circle-check");
+				mark.createSpan({ cls: "fm-hidden", text: "Adds up" });
+			} else {
+				last.createSpan({ cls: row.outcome === "off" ? "fm-negative" : "", text: row.difference ? this.plugin.delta(row.difference) : money(0) });
+				if (row.outcome === "value") last.createDiv({ cls: "fm-muted", text: "value" });
+			}
+		}
+		if (check.elsewhere) {
+			const tr = tbody.createEl("tr");
+			tr.createEl("th", { cls: "fm-muted", text: "Other bank accounts", attr: { scope: "row" } });
+			cells(tr, [null, this.plugin.delta(check.elsewhere), null, null]).createSpan({ cls: "fm-muted", text: "Not in your assets" });
+		}
+		if (check.total && check.rows.filter((r) => r.difference !== null).length > 1) {
+			const { start, moved, expected, end, difference } = check.total;
+			const tr = tbody.createEl("tr", { cls: "fm-row-total" });
+			tr.createEl("th", { text: "Total with a balance", attr: { scope: "row" } });
+			cells(tr, [money(start), this.plugin.delta(moved), money(expected), money(end)]).createSpan({ text: this.plugin.delta(difference) });
+		}
 	}
 
 	/** The answer first: how much more or less went out than the forecast, and what did it. */
