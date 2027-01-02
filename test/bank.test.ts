@@ -1,7 +1,7 @@
 // Every amount, account and name here is invented.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { budgetActual, checksPass, isBank, overForecast, parseCheck, sortBankMonths, toBankMonth, type BankMonth } from "../src/bank.ts";
+import { budgetActual, leftIn, checksPass, isBank, overForecast, parseCheck, sortBankMonths, toBankMonth, type BankMonth } from "../src/bank.ts";
 import { budgetFor, DEFAULT_CATEGORIES, toSnapshot, type Snapshot } from "../src/model.ts";
 
 const BANK = `---
@@ -188,4 +188,11 @@ test("a known key lands on its budget line, whatever category the bank line has"
 	const row = (c: string) => result.rows.find((r) => r.category === c);
 	assert.deepEqual([row("Utilities")?.budget, row("Utilities")?.actual], [14000, 16000]);
 	assert.deepEqual([row("Housing")?.budget, row("Housing")?.actual], [125000, 125000]);
+});
+
+test("a bank month leaves what came in minus what went out, or the change on its accounts", () => {
+	const month = { inflow: 300000, spent: 250000, netChange: 70000 } as BankMonth;
+	assert.equal(leftIn(month), 50000);
+	assert.equal(leftIn({ ...month, spent: null }), 70000);
+	assert.equal(leftIn({ ...month, inflow: null, netChange: null }), null);
 });

@@ -17,8 +17,8 @@ The app reads as a cash book, after a second test round with simulated users, on
 ### Changed
 
 - The overview starts with four blocks: *Comes in*, *Goes out*, *Left over* and *Net worth*. What used to be *Costs* there is now *Real costs*, a switch in the year and the month.
-- Plainer words: *As paid* (was *Cash flow*), *Spread out* (was *Costs*), *Extras* (was *Can wait*), *Left over* (was *Free after everything*), *Net worth* (was *Wealth*).
-- The *Months* tab starts with *As paid*. A view you chose before stays.
+- Plainer words: *As paid* (was *Cash flow*), *Spread out* (was *Costs*), *Extras* (was *Can wait*, which stays the name of the label on a line), *Left over* (was *Free after everything*), *Net worth* (was *Wealth*).
+- The *Months* tab starts with *As paid*. A tab that is already open keeps the view it has.
 - In the year strip both amounts of a closed month are those of the bank, with a check mark by its name.
 - The sum of a category leaves out what is set aside without being paid, so the categories add up to what goes out. On *Trends* those amounts stand in a row of their own, and the chart includes living.
 - Payments without a budget line are listed by name in the comparison with the forecast.

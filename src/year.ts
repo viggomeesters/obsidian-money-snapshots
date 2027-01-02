@@ -52,6 +52,8 @@ export function yearBar(parent: HTMLElement, plugin: MoneySnapshots, year: strin
 		// Both amounts of a block come from the same place: the bank once the month is closed, until then the forecast.
 		const result = bank?.complete ? resultIn(plugin, bank, snapshots) : null;
 		const paid = result && result.afterFixed !== null ? result : null;
+		// A note with totals only knows nothing of fixed costs, but it does know how the month ended.
+		const ended = paid ?? result;
 		const left = paid ? paid.afterFixed : (sums?.afterFixed ?? null);
 		const active = one === month;
 		const block = grid.createEl("button", { cls: ["fm-month", active ? "is-active" : "", one === today.slice(0, 7) ? "is-now" : "", flow || bank ? "" : "is-empty"], attr: { type: "button", "aria-pressed": String(active), "data-hold": `month ${one}` } });
@@ -61,14 +63,14 @@ export function yearBar(parent: HTMLElement, plugin: MoneySnapshots, year: strin
 		if (bank) {
 			const mark = name.createSpan({ cls: "fm-month-check" });
 			setIcon(mark, paid ? "check" : "circle-dashed");
-			mark.createSpan({ cls: "fm-hidden", text: paid ? "by the bank" : "by the forecast, the bank month is not complete" });
+			mark.createSpan({ cls: "fm-hidden", text: paid ? "by the bank" : ended ? "left after everything by the bank, left after fixed costs by the forecast" : "by the forecast, the bank month is not complete" });
 			if (paid) closed = true;
 		}
 		// What is left after fixed costs can look fine while the month ends short.
-		const end = paid ? paid.left : sums && hasMore(sums) ? sums.free : null;
+		const end = ended ? ended.left : sums && hasMore(sums) ? sums.free : null;
 		if (end !== null) {
 			both = true;
-			const small = block.createSpan({ cls: ["fm-month-end", end < 0 ? "fm-negative" : ""], text: `${plugin.money(Math.abs(end) < 50 ? 0 : Math.abs(end), true)} ${end < 0 ? "short" : "left"}` });
+			const small = block.createSpan({ cls: ["fm-month-end", end <= -50 ? "fm-negative" : ""], text: `${plugin.money(Math.abs(end) < 50 ? 0 : Math.abs(end), true)} ${end <= -50 ? "short" : "left"}` });
 			small.createSpan({ cls: "fm-hidden", text: " after everything" });
 		}
 	}

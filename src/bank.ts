@@ -305,6 +305,11 @@ export function overForecast(compared: BudgetActual): { delta: number; costs: nu
 	return { delta, costs, most: { category: row.category, delta: row.delta, line, payments: paid.length > 1 ? paid.slice(0, 2) : [] } };
 }
 
+/** What a bank month left: what came in minus what went out, or the change on the accounts when one of them is missing. */
+export function leftIn(month: BankMonth): number | null {
+	return month.inflow === null || month.spent === null ? month.netChange : month.inflow - month.spent;
+}
+
 /** What really came in and went out, from the lines, or from the totals in the properties when the note has no lines; null when it has neither. */
 export function resultOf(month: BankMonth, compared: BudgetActual, rules: CategoryRule[]): MonthResult | null {
 	if (month.lines.length) return resultFrom(compared, "actual", rules);

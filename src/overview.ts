@@ -222,7 +222,7 @@ export class Overview {
 		const at = now ? this.monthName(month) : "";
 		const some = known.length && known.length < 12 ? [`over ${this.count(known.length, "month")}`] : [];
 		const amount = (o: BlockOptions, cents: number, sub: string[]) =>
-			this.block(grid, { ...o, value: known.length ? this.money(cents, true) : "–", sub: known.length ? [...some, ...sub] : ["No budget snapshot yet"], run: () => (known.length ? this.go({ ...HOME, lens: "liquidity", year: shown }) : this.openTab("budget")) });
+			this.block(grid, { ...o, value: known.length ? this.money(cents, true) : "–", sub: known.length ? [...some, ...sub] : [this.budgets.length ? "No budget snapshot counts in this year" : "No budget snapshot yet"], run: () => (known.length ? this.go({ ...HOME, lens: "liquidity", year: shown }) : this.openTab("budget")) });
 		const block = (label: string, icon: string, cls: string): BlockOptions => ({ label, icon, cls, value: "", run: () => undefined });
 		amount(block("Comes in", "arrow-down-to-line", "is-wealth"), year.sum.income, now ? [`${this.money(now.income, true)} in ${at}`] : []);
 		amount(block("Goes out", "arrow-up-from-line", "is-costs"), year.sum.out, now ? [`${this.money(now.out, true)} in ${at}`] : []);
@@ -701,7 +701,7 @@ export class Overview {
 	private wealth(el: HTMLElement): void {
 		const { step, category, line: key } = this.nav;
 		if (!this.balances.length) {
-			this.head(el, "Wealth");
+			this.head(el, "Net worth");
 			return this.nothing(el, "No assets and debts snapshot yet.");
 		}
 		const now = currentOf(this.balances, this.today);

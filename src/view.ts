@@ -49,7 +49,7 @@ import {
 	type Step,
 	yearStart,
 } from "./model.ts";
-import { budgetActual, checksPass, overForecast, resultFrom, resultOf, type BankMonth, type BudgetActual, type CategoryRow } from "./bank.ts";
+import { budgetActual, checksPass, leftIn, overForecast, resultFrom, resultOf, type BankMonth, type BudgetActual, type CategoryRow } from "./bank.ts";
 import { effectsOf, flowOf, hasMore, oneOffsOf, type Effect, type Flow } from "./flows.ts";
 import { bankOf, resultIn, yearBar, yearsShown } from "./year.ts";
 import { capital, chip, iconButton, screenHead, stepper, switcher, type Choice } from "./head.ts";
@@ -181,6 +181,9 @@ export class Cockpit {
 
 	private set(change: Partial<State>): void {
 		const place = this.place;
+		// What really happened is about the bank; whatever leads away from it, the months are looked at as before.
+		if (this.state.actual && change.actual === false && !change.perspective) change = { ...change, perspective: this.before ?? this.state.perspective };
+		if (change.actual === false) this.before = null;
 		Object.assign(this.state, change);
 		this.render();
 		// Another screen starts at its top, not where the last one was left.
@@ -506,7 +509,7 @@ export class Cockpit {
 		this.badge(top.line, now);
 		this.addButton(top.tools);
 		const head = this.section(body, now.at <= month ? "This month" : "Coming up");
-		this.flowCards(head, totals, old, before ? `in a usual month vs ${before.name}` : undefined);
+		this.flowCards(head, totals, old, before ? `with bills spread out, vs ${before.name}` : undefined);
 
 		const series = budgetSeries(snapshots, month);
 		if (series.length > 1) {
@@ -618,7 +621,8 @@ export class Cockpit {
 		};
 		card("Came in", month.inflow, before?.inflow, "up", versus);
 		card("Went out", month.spent, before?.spent, "down");
-		card("Left over", month.netChange, before?.netChange, "up", "The change on all accounts together");
+		const left = leftIn(month);
+		card("Left over", left, before ? leftIn(before) : null, "up", month.netChange === null || month.netChange === left ? "The change on all accounts together" : `All accounts together changed by ${this.plugin.money(month.netChange)}`);
 		card("Net worth change", month.netWorthChange, before?.netWorthChange, "up");
 		card("Saved and repaid", month.paidIntoPositions, before?.paidIntoPositions, "up");
 		card("Interest", month.interest, before?.interest, null);
@@ -673,7 +677,8 @@ export class Cockpit {
 				if (!m.complete) el.createDiv({ cls: "fm-muted", text: "Incomplete" });
 				tipRow(el, "Came in", m.inflow === null ? "–" : this.plugin.money(m.inflow), "fm-c-income");
 				tipRow(el, "Went out", m.spent === null ? "–" : this.plugin.money(m.spent), "fm-c1");
-				if (m.netChange !== null) tipRow(el, "Left over", this.plugin.money(m.netChange));
+				const left = leftIn(m);
+				if (left !== null) tipRow(el, "Left over", this.plugin.money(left));
 			},
 		}));
 		const lines = [
@@ -695,14 +700,15 @@ export class Cockpit {
 		const latest = [...months].reverse();
 		// Under the last month of a year stands what its months come to.
 		const totalOf = (year: string) => {
-			const mine = months.filter((m) => m.period.slice(0, 4) === year);
+			// Of two notes for one month the last one counts.
+			const mine = [...new Map(months.filter((m) => m.period.slice(0, 4) === year).map((m) => [m.period, m])).values()];
 			if (!year || mine.length < 2) return;
 			const tr = tbody.createEl("tr", { cls: "fm-row-total" });
 			const th = tr.createEl("th", { text: `Total ${year}`, attr: { scope: "row" } });
 			const open = mine.filter((m) => !m.complete).length;
 			if (mine.length < 12 || open) th.createSpan({ cls: "fm-muted", text: ` ${mine.length} months${open ? `, ${open} incomplete` : ""}` });
-			for (const field of ["inflow", "spent", "netChange"] as const) {
-				const known = mine.flatMap((m) => m[field] ?? []);
+			for (const of of [(m: BankMonth) => m.inflow, (m: BankMonth) => m.spent, leftIn]) {
+				const known = mine.flatMap((m) => of(m) ?? []);
 				tr.createEl("td", { cls: "fm-num", text: money(known.length === mine.length ? known.reduce((t, c) => t + c, 0) : null) });
 			}
 			tr.createEl("td");
@@ -714,7 +720,7 @@ export class Cockpit {
 			if (!month.complete) th.createSpan({ cls: "fm-badge is-warning", text: "Incomplete" });
 			tr.createEl("td", { cls: "fm-num", text: money(month.inflow) });
 			tr.createEl("td", { cls: "fm-num", text: money(month.spent) });
-			tr.createEl("td", { cls: "fm-num", text: money(month.netChange) });
+			tr.createEl("td", { cls: "fm-num", text: money(leftIn(month)) });
 			const pass = checksPass(month.checks);
 			const failed = CHECKS.filter((c) => month.checks[c.field] === false).map((c) => c.fail);
 			const td = tr.createEl("td");
@@ -724,6 +730,7 @@ export class Cockpit {
 			const show = () => {
 				this.set({ bankMonth: month.path });
 				this.root.scrollTop = 0;
+				this.root.querySelector<HTMLElement>(".fm-title")?.focus({ preventScroll: true });
 			};
 			tr.addEventListener("click", show);
 			link.addEventListener("click", (event) => {
@@ -993,7 +1000,7 @@ export class Cockpit {
 		const added = (this.state.extra[kind] ?? []).map((path) => others.find((s) => s.path === path)).filter((s): s is Snapshot => !!s);
 		const snapshots = [...base, ...added];
 		if (!snapshots.length && !others.length) return;
-		const section = this.section(body, "Side by side", [kind === "budget" ? "A usual month of each: yearly bills spread out" : "", line.length > COMPARE ? `latest ${COMPARE} of ${line.length}` : ""].filter(Boolean).join(" · ") || undefined);
+		const section = this.section(body, "Side by side", [kind === "budget" ? "The first month of each, with yearly bills spread out" : "", line.length > COMPARE ? `latest ${COMPARE} of ${line.length}` : ""].filter(Boolean).join(" · ") || undefined);
 		if (others.length) {
 			const bar = section.createDiv({ cls: "fm-extra" });
 			const setExtra = (paths: string[]) => this.set({ extra: { ...this.state.extra, [kind]: paths } });
@@ -1189,7 +1196,7 @@ export class Cockpit {
 	}
 
 	/** The way of looking before the actuals were opened, to return to. */
-	private before: Perspective | null = null;
+	before: Perspective | null = null;
 
 	private openMonth(month: string, actual = false, perspective = this.before ?? this.state.perspective): void {
 		const { budget: _, ...selected } = this.state.selected;
@@ -1353,7 +1360,8 @@ export class Cockpit {
 			card("Fixed costs", result.fixed, planned.fixed, "down");
 			card("Left after fixed costs", result.afterFixed, planned.afterFixed, "up");
 		}
-		this.budgetActual(panel, compared);
+		if (bank.lines.length) this.budgetActual(panel, compared);
+		else panel.createDiv({ cls: "fm-muted", text: "This bank month has totals only, so there is nothing to show per category." });
 	}
 
 	/** The answer first: how much more or less went out than the forecast, and what did it. */
@@ -1414,7 +1422,7 @@ export class Cockpit {
 			const cards = panel.createDiv({ cls: "fm-cards" });
 			const t = balanceTotals(selected.lines);
 			const o = before && whole ? balanceTotals(before.lines) : null;
-			this.card(cards, "Net worth", t.net, o ? t.net - o.net : null, "up", this.overYear(selected, timeline(snapshots)));
+			this.card(cards, "Net worth", t.net, o ? t.net - o.net : null, "up", whole ? this.overYear(selected, timeline(snapshots)) : undefined);
 			this.card(cards, "Assets", t.assets, o ? t.assets - o.assets : null, "up");
 			this.card(cards, "Debts", t.debts, o ? t.debts - o.debts : null, "down");
 		}
@@ -1709,7 +1717,8 @@ export class FinanceView extends ItemView {
 	}
 
 	getState(): Record<string, unknown> {
-		return { ...this.cockpit.state };
+		// The actuals have no view of their own: the one to return to is kept.
+		return { ...this.cockpit.state, perspective: this.cockpit.before ?? this.cockpit.state.perspective };
 	}
 
 	async setState(state: unknown, result: ViewStateResult): Promise<void> {
@@ -1724,6 +1733,7 @@ export class FinanceView extends ItemView {
 		if ("actual" in raw) this.cockpit.state.actual = raw.actual === true;
 		if (raw.perspective === "liquidity" || raw.perspective === "costs" || raw.perspective === "basic") this.cockpit.state.perspective = raw.perspective;
 		// What really happened is about the bank.
+		this.cockpit.before = this.cockpit.state.actual ? this.cockpit.state.perspective : null;
 		if (this.cockpit.state.actual) this.cockpit.state.perspective = "liquidity";
 		if (typeof raw.bank === "boolean") this.cockpit.state.bank = raw.bank;
 		if (typeof raw.bankMonth === "string") this.cockpit.state.bankMonth = raw.bankMonth;
